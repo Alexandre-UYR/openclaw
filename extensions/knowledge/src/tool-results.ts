@@ -534,7 +534,10 @@ export function trackPluginCorrection(run: PluginCorrections, input: unknown) {
   const attempt =
     "change:" +
     digest(JSON.stringify([replacement.evidence, replacement.body, replacement.due_at]));
-  run.pending.add(typeof target === "string" && target ? target : attempt);
+  const known =
+    typeof target === "string" &&
+    [...run.refs.values()].some((value) => value.startsWith(`${target}:`));
+  run.pending.add(known ? target : attempt);
   return { full, attempt };
 }
 

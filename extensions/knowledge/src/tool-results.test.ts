@@ -200,6 +200,13 @@ it("keeps a rejected Scribe correction from inserting a second active deadline",
   await expect(tool("knowledge_correct", { ...change, correctionRef: "typo" })).rejects.toThrow(
     /correctionRef/,
   );
+  await expect(
+    tool("knowledge_correct", {
+      id: hit.correctionRef,
+      reason: change.reason,
+      replacement: change.replacement,
+    }),
+  ).rejects.toThrow(/correctionRef/);
   const fallback = await tool("knowledge_remember", {
     ...update,
     items: [{ kind: "commitment", text: "Alder is due October 22.", subject }],
