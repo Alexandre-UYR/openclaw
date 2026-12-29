@@ -4,7 +4,7 @@ import { button, el } from "./page-dom.js";
 import { dialogFrame, scribeTile, show } from "./scribe-dialog.js";
 import { declareScribe, runScribeNow, ScribeActionError } from "./scribes-actions.js";
 import { SCRIBES, scribeDeclarationKey } from "./scribes-catalog.js";
-import type { PluginScribe } from "./scribes-state.js";
+import { findJobs, type PluginScribe } from "./scribes-state.js";
 import { storeLabel, storeOf } from "./store-entries.js";
 
 type Plugin = {
@@ -26,10 +26,11 @@ type Tool = {
   deniedBySession?: boolean;
   tags?: string[];
 };
-type Source = { plugin: Plugin; readers: Tool[] };
+type Source = { plugin: Plugin; readers: Tool[]; id: `plugin-${string}` };
 type Assessment = { answer: Promise<string | null>; dismissed: boolean };
 const assessments = new WeakMap<Page, Map<string, Assessment>>();
-const sourceId = (id: string, binding: string) => `plugin-${id}:${binding}` as const;
+const readerTag = "mcp:read-only:";
+const connection = (tool: Tool) => tool.tags?.find((tag) => tag.startsWith(readerTag))?.slice(readerTag.length);
 const tile = () => scribeTile({ icon: "box", tone: "teal" });
 
 async function sources(
@@ -45,11 +46,7 @@ async function sources(
       plugin.installed &&
       plugin.enabled &&
       plugin.mcpAuth?.some((server) => server.state === "authorized") &&
-      !SCRIBES.some((scribe) => scribe.plugin?.id === plugin.id) &&
-      !jobs.some(({ job }) => {
-        const key = scribeDeclarationKey(sourceId(plugin.id, binding));
-        return job.declarationKey === key || job.declarationKey === `${key}:${ui.s.expectedVault}`;
-      }),
+      !SCRIBES.some((scribe) => scribe.plugin?.id === plugin.id),
   );
   if (!candidates.length) {
     return [];
@@ -71,14 +68,18 @@ async function sources(
     const readers = tools.filter(
       (tool) =>
         tool.source === "mcp" &&
-        tool.tags?.includes("mcp:read-only") &&
+        connection(tool) &&
         tool.pluginId === plugin.id &&
         !tool.deniedBySession &&
         plugin.mcpAuth?.some(
           (server) => server.serverName === tool.mcpServer && server.state === "authorized",
         ),
     );
-    return readers.length ? [{ plugin, readers }] : [];
+    const connections = [...new Set(readers.map(connection))].sort().join(",");
+    const id = `plugin-${plugin.id}:${connections}:${binding}` as const;
+    const key = scribeDeclarationKey(id);
+    const existing = jobs.some(({ job }) => job.declarationKey === key || job.declarationKey === `${key}:${ui.s.expectedVault}`);
+    return !connections || existing ? [] : [{ plugin, readers, id: ui.s.expectedVault ? `${id}:${ui.s.expectedVault}` as const : id }];
   });
 }
 
@@ -109,8 +110,7 @@ function setup(
   ui: Page,
   agentId: string,
   store: string,
-  binding: string,
-  { plugin, readers }: Source,
+  { plugin, readers, id }: Source,
 ) {
   const host = ui.s.context.host;
   const title = t("knowledge.scribes.offer.title", { source: plugin.name });
@@ -134,10 +134,19 @@ function setup(
     start.disabled = true;
     start.textContent = t("knowledge.scribes.offer.starting");
     try {
+      const { jobs, complete } = await findJobs(host, agentId);
+      if (!complete) {
+        throw new Error("Incomplete schedule list");
+      }
+      if (jobs.has(scribeDeclarationKey(id))) {
+        frame.close();
+        await ui.load();
+        return;
+      }
       const job = await declareScribe(
         host,
         {
-          scribe: { title, id: sourceId(plugin.id, binding) },
+          scribe: { title, id },
           jobs: [],
         },
         agentId,
@@ -212,7 +221,6 @@ export async function offerPluginScribes(
     return;
   }
   const store = storeLabel(entry, ui.displayName);
-  const destination = ui.s.expectedVault ? `${entry.binding}:${ui.s.expectedVault}` : entry.binding;
   const current = () =>
     ui.live(n) && ui.viewedAgent() === agentId && ui.s.tab === "scribes" && !ui.s.scribe;
   const options = await sources(ui, agentId, entry.binding, jobs);
@@ -268,7 +276,7 @@ export async function offerPluginScribes(
       ),
       button(
         t("knowledge.scribes.offer.setup"),
-        () => setup(ui, agentId, store, destination, source),
+        () => setup(ui, agentId, store, source),
         "knowledge-button knowledge-primary knowledge-small",
       ),
     );

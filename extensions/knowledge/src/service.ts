@@ -122,7 +122,7 @@ function checkScribeSource(readings: Set<string>, source?: { text: string; attri
     } catch {
       if (reading.includes(source.attribution)) {
         found = true;
-        if (source.text.includes(source.attribution) && reading.includes(source.text)) {
+        if (!/[\r\n]/u.test(source.text) && source.text.includes(source.attribution) && reading.includes(source.text)) {
           return;
         }
       }
@@ -157,7 +157,7 @@ function checkScribeSource(readings: Set<string>, source?: { text: string; attri
   }
   throw new Error(
     found
-      ? "The item was found but source.text did not match. Copy a shorter exact passage containing the changed fact from one field. For plain text include the item ID or URL in the quote."
+      ? "The item was found but source.text did not match. Copy a shorter exact passage containing the changed fact from one field. For plain text quote one line containing the item ID or URL."
       : "No item matched source.attribution. Read the record and copy only its URL or ID into source.attribution.",
   );
 }
@@ -370,6 +370,9 @@ export function createKnowledgeService(
       save_page: (input, context) => {
         const run = context.source === "tool" && pluginCorrections(context.tool.toolBindings);
         if (run) {
+          if (input.id !== undefined) {
+            throw new Error("Create a new evidence page. Use knowledge_correct to replace a fact.");
+          }
           checkScribeSource(run.readings, input.source);
         }
         const flushId = context.source === "tool" ? context.tool.memoryFlush?.flushId : undefined;

@@ -1976,21 +1976,23 @@ it.each([
 });
 
 it("offers a connected source and schedules only its readers after confirmation", async () => {
+  const session = { key: "agent:main:dock:new", displayName: "Boards", archived: false };
   const base = { source: "mcp", pluginId: "boards", mcpServer: "boards" };
   const jobs: unknown[] = [];
   const statusTools = Array.from({ length: 32 }, (_, i) => ({
     ...base,
     id: `boards__status_${i}`,
     description: "Check service status",
-    tags: ["mcp:read-only"],
+    tags: ["mcp:read-only:original"],
   }));
   const { ui, page, calls, render, create } = fixture({
     jobs,
+    sessions: { Boards: session },
     runRefusal: "ownerless",
     runs: [{ runAtMs: 10, status: "ok", summary: "Scribe status: needs attention — No evidence" }],
     sourceTools: [
       ...statusTools,
-      { ...base, id: "boards__read", description: "Read cards", tags: ["mcp:read-only"] },
+      { ...base, id: "boards__read", description: "Read cards", tags: ["mcp:read-only:original"] },
       { ...base, id: "boards__delete", description: "Delete cards" },
     ],
   });
@@ -2025,7 +2027,7 @@ it("offers a connected source and schedules only its readers after confirmation"
   );
   const job = calls.find(([method]) => method === "cron.add")?.[1];
   expect(job).toMatchObject({
-    declarationKey: "knowledge:scribe:plugin-boards:agent:main",
+    declarationKey: "knowledge:scribe:plugin-boards:original:agent:main",
     agentId: "main",
     payload: {
       toolsAllow: [
@@ -2046,6 +2048,37 @@ it("offers a connected source and schedules only its readers after confirmation"
   await flush();
   expect(page.textContent).toContain("Needs attention");
   expect(page.textContent).not.toContain("Learn from Boards?");
+  session.archived = true;
+  await render();
+  expect(page.textContent).toContain("Session unavailable");
+});
+
+it("checks for a saved schedule before retrying a lost setup response", async () => {
+  const jobs: unknown[] = [];
+  const { ui, page, create, render, request } = fixture({
+    jobs,
+    sourceTools: [{ source: "mcp", pluginId: "boards", mcpServer: "boards", id: "boards__read", description: "Read cards", tags: ["mcp:read-only:original"] }],
+  });
+  const send = request.getMockImplementation()!;
+  request.mockImplementation(async (method, params) => {
+    const result = await send(method, params);
+    if (method === "cron.add") {
+      jobs.push({ ...params, id: "boards", state: {} });
+      throw new Error("Response lost");
+    }
+    return result;
+  });
+  Object.assign(ui.base, { invoke: async () => "boards__read" });
+  await render();
+  await vi.waitFor(() => expect(page.textContent).toContain("Learn from Boards?"));
+  buttonNamed(page.querySelector(".scribe-offers")!, "Set up…").click();
+  const start = buttonNamed(page, "Start daily Scribe");
+  start.click();
+  await vi.waitFor(() => expect(start.disabled).toBe(false));
+  start.click();
+  await flush();
+  expect(create).toHaveBeenCalledTimes(1);
+  expect(jobs).toHaveLength(1);
 });
 
 it("skips action-only plugins without calling the model", async () => {

@@ -389,7 +389,7 @@ async function pairScribe(
   return { session, job };
 }
 
-async function findJobs(host: ScribeReader, agentId?: string) {
+export async function findJobs(host: ScribeReader, agentId?: string) {
   const jobs = new Map<string, ScribeJob[]>();
   let offset: number | null = 0;
   for (let page = 0; offset !== null && page < 10; page++) {
@@ -720,8 +720,7 @@ export async function loadScribes(
   );
   const pluginJobs = await Promise.all(
     connected.map(async (job) => {
-      const key = jobConversationKey(job);
-      const session = key ? { key } : undefined;
+      const [session] = await describeTargets(host, [job]);
       const loaded =
         target !== "count" && !view?.s.scribe && job.state.lastRunAtMs !== undefined
           ? await loadRuns(host, job, agentId, false, session, []).catch(() => undefined)

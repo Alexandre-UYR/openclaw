@@ -117,6 +117,8 @@ export function isKnowledgeScribeScope(
 
 export const pluginScribe = new AsyncContext<{
   pluginId: string;
+  connections: string[];
+  reading?: boolean;
   readings: Set<string>;
   pending: Set<string>;
 }>(Symbol.for("openclaw.pluginScribe"));
@@ -129,10 +131,11 @@ export function scheduledKnowledgeScribeBindings(
   }
   const prefix = "knowledge:scribe:plugin-";
   if (job.declarationKey?.startsWith(prefix)) {
-    const [pluginId = "", ...store] = job.declarationKey.slice(prefix.length).split(":");
+    const [pluginId = "", connections = "", ...store] = job.declarationKey.slice(prefix.length).split(":");
     return {
       knowledge_plugin_corrections: {
         pluginId,
+        connections: connections.split(","),
         binding: store.join(":"),
         readings: new Set<string>(),
         pages: new Map<string, { sha256: string; attribution: string; source?: string }>(),

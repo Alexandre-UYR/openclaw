@@ -29,6 +29,8 @@ Open **Knowledge** from the Control UI sidebar.
   Under **Suggested**, choose **Set up…** to review what a connected app can share.
   **Start daily Scribe** reads the past seven days now and again at 7 AM each day.
   Open the subject page to check each saved claim and its supporting passage.
+  If you sign out and reconnect the app, disable the old schedule and set up
+  a new Scribe for that connection.
 - Entity pages show a **Timeline** with one row per dated source, linked claims with
   evidence, connections, backlinks, and original files under **File details**.
 - The clock button on a page, claim, or connection with more than one version opens its

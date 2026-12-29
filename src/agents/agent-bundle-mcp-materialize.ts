@@ -562,8 +562,9 @@ export async function materializeBundleMcpToolsForRun(params: {
                 },
               ]
             : [];
+          const call = () => runtime.callTool(serverName, toolName, input, ...followed);
           const result = await withRunElicitation(serverName, signal, appRequester, () =>
-            runtime.callTool(serverName, toolName, input, ...followed),
+            scribe ? pluginScribe.run({ ...scribe, reading: true }, call) : call(),
           );
           if (scribe && !result.isError) {
             for (const part of result.content) {

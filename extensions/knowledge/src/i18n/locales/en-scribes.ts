@@ -75,7 +75,7 @@ export default {
       start: "Start daily Scribe",
       starting: "Starting…",
       tools: "What this Scribe can read",
-      failed: "Couldn’t start this Scribe. Check the connection and try again.",
+      failed: "Couldn’t confirm setup. Check Automations before trying again.",
       delayed: "The schedule was saved. Check Automations to see whether the first run started.",
       changeFailed: "Couldn’t change the schedule. Try again.",
     },
