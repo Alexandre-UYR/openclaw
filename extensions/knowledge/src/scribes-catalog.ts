@@ -171,10 +171,10 @@ export const SCRIBES: readonly ScribeDefinition[] = [
 ];
 
 export const scribeById = (id: string) => SCRIBES.find((scribe) => scribe.id === id);
-export const scribeLabel = (scribe: ScribeDefinition) => `Scribe · ${scribe.title}`;
-export const scribeAutomationName = (scribe: ScribeDefinition) =>
+export const scribeLabel = (scribe: Pick<ScribeDefinition, "title">) => `Scribe · ${scribe.title}`;
+export const scribeAutomationName = (scribe: Pick<ScribeDefinition, "title">) =>
   `Knowledge scribe · ${scribe.title}`;
-export const scribeDeclarationKey = (id: ScribeId) => `knowledge:scribe:${id}`;
+export const scribeDeclarationKey = (id: ScribeId | `plugin-${string}`) => `knowledge:scribe:${id}`;
 export const SCRIBE_SESSION_TARGET = "current";
 export const setupIdempotencyKey = (id: ScribeId, sessionKey: string, attempt: string) =>
   `knowledge:scribe:${id}:${sessionKey}:${attempt}`;

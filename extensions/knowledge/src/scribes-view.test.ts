@@ -1974,3 +1974,74 @@ it.each([
   expect(dialog.open).toBe(true);
   expect(dialog.textContent).toContain(missing);
 });
+
+it("offers a connected source and schedules only its readers after confirmation", async () => {
+  const base = { source: "mcp", pluginId: "boards", mcpServer: "boards" };
+  const jobs: unknown[] = [];
+  const { ui, page, calls, render, create } = fixture({
+    jobs,
+    runs: [{ runAtMs: 10, status: "ok", summary: "Scribe status: needs attention — No evidence" }],
+    sourceTools: [
+      { ...base, id: "boards__read", description: "Read cards", tags: ["mcp:read-only"] },
+      { ...base, id: "boards__delete", description: "Delete cards" },
+    ],
+  });
+  const assess = vi.fn(async () => "boards__read");
+  Object.assign(ui.base, { invoke: assess });
+  await render();
+  await vi.waitFor(() => expect(page.textContent).toContain("Learn from Boards?"));
+  expect(assess).toHaveBeenCalledWith(
+    "scribe_assess",
+    expect.objectContaining({
+      name: "Boards",
+      tools: [{ id: "boards__read", description: "Read cards" }],
+    }),
+    {
+      agentId: "main",
+      sessionKey: "agent:main:main",
+    },
+  );
+  expect(create).not.toHaveBeenCalled();
+  buttonNamed(page.querySelector(".scribe-offers")!, "Set up…").click();
+  buttonNamed(page, "Start daily Scribe").click();
+  await vi.waitFor(() => expect(calls.some(([method]) => method === "cron.run")).toBe(true));
+  const job = calls.find(([method]) => method === "cron.add")?.[1];
+  expect(job).toMatchObject({
+    declarationKey: "knowledge:scribe:plugin-boards",
+    agentId: "main",
+    payload: {
+      toolsAllow: [
+        "boards__read",
+        "knowledge_status",
+        "knowledge_grep",
+        "knowledge_ontology",
+        "knowledge_save_page",
+        "knowledge_record",
+        "knowledge_remember",
+        "knowledge_correct",
+      ],
+    },
+  });
+  jobs.push({ ...job, id: "boards", state: { lastRunAtMs: 10, lastRunStatus: "ok" } });
+  await render();
+  await flush();
+  expect(page.textContent).toContain("Needs attention");
+  expect(page.textContent).not.toContain("Learn from Boards?");
+});
+
+it("skips action-only plugins without calling the model", async () => {
+  const tool = {
+    source: "mcp",
+    pluginId: "boards",
+    mcpServer: "boards",
+    id: "boards__send",
+    description: "Send a card",
+  };
+  const { ui, render, page } = fixture({ sourceTools: [tool] });
+  const assess = vi.fn(async () => "boards__send");
+  Object.assign(ui.base, { invoke: assess });
+  await render();
+  await flush();
+  expect(assess).not.toHaveBeenCalled();
+  expect(page.textContent).not.toContain("Learn from Boards?");
+});

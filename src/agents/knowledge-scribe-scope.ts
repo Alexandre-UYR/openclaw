@@ -118,7 +118,18 @@ export function isKnowledgeScribeScope(
 export function scheduledKnowledgeScribeBindings(
   job?: Pick<CronStoredJob, "declarationKey" | "payload">,
 ) {
-  return job?.declarationKey === KNOWLEDGE_CONVERSATION_SCRIBE && job.payload.kind === "agentTurn"
+  if (job?.payload.kind !== "agentTurn") {
+    return undefined;
+  }
+  if (job.declarationKey?.startsWith("knowledge:scribe:plugin-")) {
+    return {
+      knowledge_plugin_corrections: {
+        refs: new Map<string, string>(),
+        pending: new Set<string>(),
+      },
+    };
+  }
+  return job.declarationKey === KNOWLEDGE_CONVERSATION_SCRIBE
     ? {
         knowledge_scribe: "conversations" as const,
         ...(keepsLearning(job) ? { knowledge_adaptive_read: true } : {}),

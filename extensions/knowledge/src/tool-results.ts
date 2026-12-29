@@ -1,4 +1,5 @@
 import type { FeatureHandlers, FeatureInvocationContext } from "openclaw/plugin-sdk/feature-plugin";
+import { isRecord } from "openclaw/plugin-sdk/string-coerce-runtime";
 import type { Static } from "typebox";
 import type { ChronicleOutput, LastSeenOutput } from "./chronicle-contract.js";
 import type { contract, FullOutputContract } from "./contract.js";
@@ -11,6 +12,7 @@ import { COMPACT_SNIPPET_CHARS, COMPACT_SNIPPET_LEAD_IN } from "./limits.js";
 import type { Receipt } from "./mutation-contract.js";
 import type { RememberOutput } from "./remember-contract.js";
 import type { FullHit, LookupOutput, SearchOutput, WorkerSearchHit } from "./retrieval-contract.js";
+import { digest } from "./scan-primitives.js";
 import { snippetBounds, splitsPair } from "./text-window.js";
 import type {
   LeanChronicleItem,
@@ -284,10 +286,23 @@ function leanHit(
   };
 }
 
-const leanSearch = (o: SearchOutput): Static<typeof LeanSearchOutput> => ({
+const leanSearch = (
+  o: SearchOutput,
+  refs?: Map<string, string>,
+): Static<typeof LeanSearchOutput> => ({
   ...(o.writeFences ? { writeFences: o.writeFences } : {}),
   ...(o.queryMode === "any" ? { queryMode: o.queryMode } : {}),
-  hits: o.hits.map((h) => leanHit(h, true, o.writeFences)),
+  hits: o.hits.map((h) => {
+    const hit = leanHit(h, true, o.writeFences);
+    if (refs && hit.correctionRef) {
+      const key = hashPrefix(digest(hit.correctionRef));
+      if (!refs.has(key) || refs.get(key) === hit.correctionRef) {
+        refs.set(key, hit.correctionRef);
+        hit.correctionRef = key;
+      }
+    }
+    return hit;
+  }),
   resultCount: o.resultCount,
   total: o.total,
   ...paging(o.nextOffset, o.offset, o.index.snapshot),
@@ -491,13 +506,46 @@ const isRow = (row: Connection): row is Exclude<Connection, { record: unknown }>
 
 type Handler<I, O> = (input: I, context: FeatureInvocationContext) => O | Promise<O>;
 
+type PluginCorrections = {
+  refs: Map<string, string>;
+  pending: Set<string>;
+};
+
+export function pluginCorrections(
+  bindings?: Readonly<Record<string, unknown>>,
+): PluginCorrections | undefined {
+  const run = bindings?.knowledge_plugin_corrections;
+  if (!isRecord(run)) {
+    return undefined;
+  }
+  const { refs, pending } = run;
+  if (refs instanceof Map && pending instanceof Set) {
+    return { refs, pending };
+  }
+  return undefined;
+}
+
+export function trackPluginCorrection(run: PluginCorrections, input: unknown) {
+  const args = isRecord(input) ? input : {};
+  const suppliedRef = typeof args.correctionRef === "string" ? args.correctionRef : "";
+  const full = run.refs.get(suppliedRef) ?? suppliedRef;
+  const target = full.includes(":") ? full.split(":")[0] : args.id;
+  const replacement = isRecord(args.replacement) ? args.replacement : {};
+  const evidence = replacement.evidence;
+  const citation = Array.isArray(evidence) ? evidence[0] : undefined;
+  const source = isRecord(citation) && typeof citation.source === "string" ? citation.source : "";
+  const attempt = "source:" + source;
+  run.pending.add(typeof target === "string" && target ? target : attempt);
+  return { full, attempt };
+}
+
 function project<I, O, L>(
   handler: Handler<I, O>,
-  lean: (output: O, input: I) => L,
+  lean: (output: O, input: I, context: Extract<FeatureInvocationContext, { source: "tool" }>) => L,
 ): Handler<I, O | L> {
   return async (input, context) => {
     const output = await handler(input, context);
-    return context.source === "tool" ? lean(output, input) : output;
+    return context.source === "tool" ? lean(output, input, context) : output;
   };
 }
 
@@ -529,7 +577,11 @@ export function leanToolResults(
     },
     records: async (input, context) =>
       leanRecords(await h.records_detail({ ...input, includeCards: true }, context)),
-    grep: agentLimit(project(grep, leanSearch)),
+    grep: agentLimit(
+      project(grep, (output, _, context) =>
+        leanSearch(output, pluginCorrections(context.tool.toolBindings)?.refs),
+      ),
+    ),
     lookup: agentLimit(project(h.lookup, leanLookup)),
     timeline: project(h.timeline, leanChronicle),
     chronicle_day: project(h.chronicle_day, leanChronicle),
@@ -540,7 +592,17 @@ export function leanToolResults(
     verify: project(h.verify, leanVerify),
     evidence_read: project(h.evidence_read, leanEvidenceRead),
     source_check: project(h.source_check, leanSourceCheck),
-    remember: project(h.remember, leanRemember),
+    remember: project((input: Parameters<typeof h.remember>[0], context) => {
+      if (
+        context.source === "tool" &&
+        pluginCorrections(context.tool.toolBindings)?.pending.size
+      ) {
+        throw new Error(
+          "Finish the pending correction before saving new facts. Retry knowledge_correct with the current claim’s correctionRef or report that the Scribe needs attention.",
+        );
+      }
+      return h.remember(input, context);
+    }, leanRemember),
     reconcile_evidence: project(h.reconcile_evidence, leanReconcileEvidence),
     publish_batch: receipt(h.publish_batch),
     annotate: receipt(h.annotate),
@@ -549,7 +611,22 @@ export function leanToolResults(
     save_page: receipt(h.save_page),
     create_claim: receipt(h.create_claim),
     create_relationship: receipt(h.create_relationship),
-    correct: project(h.correct, (o) => leanReceipt(o, true)),
+    correct: async (input, context) => {
+      if (context.source !== "tool") {
+        return h.correct(input, context);
+      }
+      const run = pluginCorrections(context.tool.toolBindings);
+      const change = run && trackPluginCorrection(run, input);
+      const published = await h.correct(
+        change?.full ? { ...input, correctionRef: change.full } : input,
+        context,
+      );
+      if (run && change && published.state === "published" && published.targetId) {
+        run.pending.delete(published.targetId);
+        run.pending.delete(change.attempt);
+      }
+      return leanReceipt(published, true);
+    },
     withdraw: receipt(h.withdraw),
     supersede: receipt(h.supersede),
     merge: receipt(h.merge),

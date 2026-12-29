@@ -57,11 +57,27 @@ export default {
     foundMemory: "Found Memory on {agent}",
     foundMemorySize: "Found Memory on {agent} · MEMORY.md {size} KB",
     started: "Started {scribe}.",
-    intro:
-      "Scribes keep {store} up to date on their own. Each one uses a session that follows a skill shipped with Knowledge, once or on a schedule. Open one any time to see exactly what it did.",
+    intro: "Scribes keep {store} up to date. Each runs in its own session, once or on a schedule.",
     groups: {
       on: "On · {count}",
+      suggested: "Suggested · {count}",
       available: "Available · {count}",
+    },
+    offer: {
+      ask: "Learn from {source}?",
+      title: "Learn from {source}",
+      summary:
+        "You connected {source}. I can look for decisions and commitments there and save them to {store}.",
+      decline: "Not now",
+      setup: "Set up…",
+      schedule:
+        "Read the past seven days now and every day at 7 AM. Save decisions and commitments to {store} and update them when they change.",
+      start: "Start daily Scribe",
+      starting: "Starting…",
+      tools: "What this Scribe can read",
+      failed: "Couldn’t start this Scribe. Check the connection and try again.",
+      delayed: "The Scribe is set up. Its first run will be at 7 AM.",
+      changeFailed: "Couldn’t change the schedule. Try again.",
     },
     footnote: "Ongoing scribes also appear on the Automations page.",
     needsAdmin: "Managing a scribe’s automation requires admin access to this Gateway.",

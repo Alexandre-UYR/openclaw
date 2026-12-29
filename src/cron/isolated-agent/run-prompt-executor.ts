@@ -107,6 +107,7 @@ export function createCronPromptExecutor(
       ? "lightweight"
       : undefined;
   const { sourceDelivery, runId, job, agentPayload } = params;
+  const toolBindings = scheduledKnowledgeScribeBindings(job);
   const scheduledToolPolicy = resolveCronJobToolPolicyContext(job, agentPayload?.toolsAllow);
   const messageChannel = sourceDelivery.target.channel ?? params.resolvedDelivery.channel;
   if (scheduledToolPolicy?.mode === "account") {
@@ -369,7 +370,7 @@ export function createCronPromptExecutor(
             agentId: params.agentId,
             trigger,
             jobId: params.job.id,
-            toolBindings: scheduledKnowledgeScribeBindings(job),
+            toolBindings,
             ...cronAdmission.scheduledSender,
             messageActionTurnCapability: cronAdmission.messageActionTurnCapability,
             config: params.cfgWithAgentDefaults,
@@ -632,6 +633,16 @@ export function createCronPromptExecutor(
         throw error;
       })
       .finally(() => cronRunExecSource.dispose());
+    if (
+      toolBindings?.knowledge_plugin_corrections?.pending.size &&
+      !fallbackResult.result.meta.error &&
+      fallbackResult.outcome !== "exhausted"
+    ) {
+      const message =
+        "The Scribe could not replace a saved fact. Review the original and try again.";
+      fallbackResult.result.payloads = [{ text: message, isError: true }];
+      fallbackResult.result.meta.error = { kind: "incomplete_turn", message, fallbackSafe: false };
+    }
     const executionFailed = Boolean(
       fallbackResult.result.meta.error || fallbackResult.outcome === "exhausted",
     );

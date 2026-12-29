@@ -58,6 +58,7 @@ import {
   REMEMBER_ATTRIBUTION_MAX_CHARS,
   RememberInput,
 } from "./remember-contract.js";
+import { assessSource } from "./scribe-assess.js";
 import { previousMemorySources, scribeById, scribeSetup, setupPrompt } from "./scribes-catalog.js";
 import type { StorageOperations } from "./storage-host.js";
 import { canonical, scopeKey } from "./storage-types.js";
@@ -82,6 +83,7 @@ type StoreHandlers = Omit<
   | "agent_query"
   | "agent_action"
   | "maintenance_status"
+  | "scribe_assess"
   | "scribe_preflight"
 >;
 const WRITE_TOOLS = new Set([
@@ -1017,6 +1019,23 @@ export function createKnowledgeService(
     agent_query: proxy("query"),
     agent_action: proxy("action"),
     maintenance_status,
+    scribe_assess: async (source, context) => {
+      if (context.source !== "session-action") {
+        throw operatorOnly();
+      }
+      const { agentId, client } = context.action;
+      if (
+        !agentId ||
+        !client?.scopes.includes("operator.admin") ||
+        client.allowsAgent?.(agentId) === false ||
+        !stores.agents().includes(agentId) ||
+        !policy.writesEnabled
+      ) {
+        throw operatorOnly();
+      }
+      client.assertCurrent?.();
+      return assessSource(api.runtime.llm, agentId, source);
+    },
     scribe_preflight: async (input, context) => {
       if (context.source !== "session-action") {
         throw operatorOnly();

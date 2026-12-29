@@ -40,6 +40,7 @@ export function fixture(world: {
   inFlightRun?: { runId: string; startedAt: number };
   runs?: unknown[];
   missingTools?: string[];
+  sourceTools?: Record<string, unknown>[];
   canWrite?: boolean;
   canAdmin?: boolean;
   granola?: { installed: boolean; enabled: boolean; authorized?: boolean };
@@ -49,6 +50,24 @@ export function fixture(world: {
   const request = vi.fn(async (method: string, params?: Record<string, unknown>) => {
     calls.push([method, params]);
     switch (method) {
+      case "plugins.list":
+        return {
+          plugins: world.sourceTools
+            ? [
+                {
+                  id: "boards",
+                  name: "Boards",
+                  installed: true,
+                  enabled: true,
+                  mcpAuth: [{ serverName: "boards", state: "authorized" }],
+                },
+              ]
+            : [],
+        };
+      case "plugins.recipes":
+        return { recipes: [] };
+      case "tools.effective":
+        return { groups: [{ tools: world.sourceTools }] };
       case "cron.list":
         return { jobs: world.jobs ?? [], hasMore: false, nextOffset: null };
       case "sessions.list": {
@@ -144,7 +163,16 @@ export function fixture(world: {
   const ui = {
     feature: { invoke },
     base: { invoke: preflight },
-    s: { context: { host }, scribe: "", stoppingImports: new Set(), tab: "scribes" },
+    s: {
+      context: { host },
+      scribe: "",
+      stoppingImports: new Set(),
+      tab: "scribes",
+      storesSnapshot: {
+        agents: [{ id: "main", binding: "agent:main" }],
+        stores: [{ binding: "agent:main", kind: "isolated", owner: "main" }],
+      },
+    },
     live: () => true,
     viewedAgent: () => "main",
     displayName: (id: string) => (id === "main" ? "Main" : id),

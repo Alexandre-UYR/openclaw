@@ -117,6 +117,106 @@ it("retains and cites the original workspace file on the first remember call", a
   expect(await save()).toEqual(saved);
 });
 
+it("links separate claims to a page and keeps the original item as evidence", async () => {
+  const { tool, write } = await registered();
+  const title = "Orchid";
+  const attribution = "https://example.org/notes/42";
+  const text = "We chose blue. Maya will deliver the redesign.";
+  const page = await write("knowledge_save_page", {
+    title,
+    type: "project",
+    body: "Catalog redesign.",
+    source: { text, attribution },
+  });
+  const { evidence } = await tool("knowledge_record", { id: page.id, includeEvidence: true });
+  const { source, start_line, end_line } = evidence[0];
+  const { items } = await tool("knowledge_remember", {
+    attribution: { source, start_line, end_line },
+    excerpt: text,
+    items: [
+      { kind: "decision", text: "We chose blue.", subject: title },
+      { kind: "commitment", text: "Maya will deliver the redesign.", subject: title },
+    ],
+  });
+  expect(items).toHaveLength(2);
+  expect(items[0].id).not.toBe(items[1].id);
+  for (const item of items) {
+    expect(item.subjectId).toBe(page.id);
+    const claim = await tool("knowledge_record", { id: item.id, includeEvidence: true });
+    expect(claim.evidence[0]).toMatchObject({
+      source,
+      excerpt: text,
+      attribution: `Document: ${attribution}`,
+    });
+  }
+});
+
+it("keeps a rejected Scribe correction from inserting a second active deadline", async () => {
+  const { tool, write, context, detail } = await registered();
+  const pending = new Set<string>();
+  context.toolBindings = { knowledge_plugin_corrections: { refs: new Map(), pending } };
+  const subject = "Alder checkout screen";
+  const note = async (title: string, text: string, due: string) => {
+    const page = await write("knowledge_save_page", {
+      title,
+      type: "project",
+      body: title,
+      source: { text, attribution: "https://example.org/notes/107" },
+    });
+    const { evidence } = await tool("knowledge_record", { id: page.id, includeEvidence: true });
+    const { source, start_line, end_line } = evidence[0];
+    return {
+      attribution: { source, start_line, end_line },
+      excerpt: text,
+      items: [{ kind: "commitment", text, subject, due_at: due }],
+    };
+  };
+  const original = await note(subject, "Isla Tran will deliver Alder on October 14.", "2027-10-14");
+  const { items } = await tool("knowledge_remember", original);
+  const search = () => tool("knowledge_grep", { query: "Alder", kind: "claim" });
+  const [hit] = (await search()).hits;
+  const update = await note(
+    "Updated schedule",
+    "Isla Tran will deliver Alder on October 22.",
+    "2027-10-22",
+  );
+  const change = {
+    correctionRef: hit.correctionRef,
+    reason: "Delivery moved",
+    replacement: {
+      kind: "claim",
+      body: update.excerpt,
+      due_at: "2027-10-22",
+      evidence: [update.attribution],
+    },
+  };
+  await expect(tool("knowledge_correct", { ...change, id: hit.id })).rejects.toThrow(
+    /correctionRef/,
+  );
+  await expect(tool("knowledge_correct", { ...change, correctionRef: "typo" })).rejects.toThrow(
+    /correctionRef/,
+  );
+  const fallback = await tool("knowledge_remember", {
+    ...update,
+    items: [{ kind: "commitment", text: "Alder is due October 22.", subject }],
+  }).catch((error: unknown) => error);
+  expect((await search()).hits.map((row: { id: string }) => row.id)).toEqual([hit.id]);
+  expect(String(fallback)).toContain("knowledge_correct");
+  expect(pending.has(hit.id)).toBe(true);
+  const receipt = await tool("knowledge_correct", {
+    ...change,
+    replacement: { ...change.replacement, body: "Isla Tran will deliver Alder on October 22, 2027." },
+  });
+  expect(pending.size).toBe(0);
+  expect((await detail(hit.id)).lifecycle).toBe("superseded");
+  expect((await search()).hits).toMatchObject([{ id: receipt.id }]);
+  expect((await detail(receipt.id)).metadata).toMatchObject({
+    due_at: "2027-10-22",
+    entities: [items[0].subjectId],
+    evidence: [update.attribution],
+  });
+});
+
 it("exposes Scribe tools directly without changing ordinary tool placement", async () => {
   const t = await registered();
   const mode = (name: string) =>

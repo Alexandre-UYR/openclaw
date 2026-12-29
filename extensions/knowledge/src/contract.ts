@@ -663,6 +663,23 @@ export const contract = defineFeatureContract({
       input: empty,
       output: DiagnosticsOutput,
     },
+    scribe_assess: {
+      kind: "action",
+      description:
+        "Identify records a connected plugin could contribute without reading user data.",
+      input: Type.Object(
+        {
+          name: text(120),
+          description: Type.String({ maxLength: 600 }),
+          tools: Type.Array(
+            Type.Object({ id: text(160), description: Type.String({ maxLength: 400 }) }),
+            { minItems: 1, maxItems: 32 },
+          ),
+        },
+        { additionalProperties: false },
+      ),
+      output: Type.Union([Type.Null(), text(160)]),
+    },
     scribe_preflight: {
       kind: "query",
       description:
