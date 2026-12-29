@@ -22,8 +22,10 @@ Open **Knowledge** from the Control UI sidebar.
 - **Recent** and **Browse** list records; **Search** runs keyword retrieval.
 - **Browse** counts current pages, claims, and connections.
 - **Scribes** lists, starts, and controls [scribes](/plugins/knowledge/scribes).
-  For connected apps without a Scribe, your agent's model checks descriptions of
-  read-only tools when you open this tab. It does not read your records during setup.
+  For apps connected through MCP with OAuth, your agent's model checks descriptions
+  of available read-only tools when you open this tab. If the app has no Scribe,
+  Knowledge can suggest one without reading your records. You may need to start
+  a chat first so the agent can see the app's tools.
   Under **Suggested**, choose **Set up…** to review what a connected app can share.
   **Start daily Scribe** reads the past seven days now and again at 7 AM each day.
   Open the subject page to check each saved claim and its supporting passage.

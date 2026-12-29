@@ -1978,15 +1978,22 @@ it.each([
 it("offers a connected source and schedules only its readers after confirmation", async () => {
   const base = { source: "mcp", pluginId: "boards", mcpServer: "boards" };
   const jobs: unknown[] = [];
+  const statusTools = Array.from({ length: 32 }, (_, i) => ({
+    ...base,
+    id: `boards__status_${i}`,
+    description: "Check service status",
+    tags: ["mcp:read-only"],
+  }));
   const { ui, page, calls, render, create } = fixture({
     jobs,
     runs: [{ runAtMs: 10, status: "ok", summary: "Scribe status: needs attention — No evidence" }],
     sourceTools: [
+      ...statusTools,
       { ...base, id: "boards__read", description: "Read cards", tags: ["mcp:read-only"] },
       { ...base, id: "boards__delete", description: "Delete cards" },
     ],
   });
-  const assess = vi.fn(async () => "boards__read");
+  const assess = vi.fn().mockResolvedValueOnce(null).mockResolvedValue("boards__read");
   Object.assign(ui.base, { invoke: assess });
   await render();
   await vi.waitFor(() => expect(page.textContent).toContain("Learn from Boards?"));
@@ -2011,6 +2018,7 @@ it("offers a connected source and schedules only its readers after confirmation"
     agentId: "main",
     payload: {
       toolsAllow: [
+        ...statusTools.map((tool) => tool.id),
         "boards__read",
         "knowledge_status",
         "knowledge_grep",

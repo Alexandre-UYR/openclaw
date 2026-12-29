@@ -75,19 +75,26 @@ async function sources(ui: Page, agentId: string, jobs: PluginScribe[]): Promise
 }
 
 async function assess(ui: Page, agentId: string, { plugin, readers }: Source) {
-  const reader = await ui.base.invoke(
-    "scribe_assess",
-    {
-      name: plugin.name.slice(0, 120),
-      description: plugin.description?.slice(0, 320) ?? "",
-      tools: readers.slice(0, 32).map((tool) => ({
-        id: tool.mcpToolName ?? tool.id,
-        description: (tool.rawDescription || tool.description).slice(0, 325),
-      })),
-    },
-    { agentId, sessionKey: `agent:${agentId}:main` },
-  );
-  return readers.find((tool) => (tool.mcpToolName ?? tool.id) === reader)?.id ?? null;
+  const batchSize = 32;
+  for (let offset = 0; offset < readers.length; offset += batchSize) {
+    const tools = readers.slice(offset, offset + batchSize).map((tool) => ({
+      id: tool.mcpToolName ?? tool.id,
+      description: (tool.rawDescription || tool.description).slice(0, 325),
+    }));
+    const reader = await ui.base.invoke(
+      "scribe_assess",
+      {
+        name: plugin.name.slice(0, 120),
+        description: plugin.description?.slice(0, 320) ?? "",
+        tools,
+      },
+      { agentId, sessionKey: `agent:${agentId}:main` },
+    );
+    if (tools.some((tool) => tool.id === reader)) {
+      return reader;
+    }
+  }
+  return null;
 }
 
 function setup(ui: Page, agentId: string, store: string, { plugin, readers }: Source) {
