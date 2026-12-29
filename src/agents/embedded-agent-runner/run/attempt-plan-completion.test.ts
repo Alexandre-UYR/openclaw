@@ -805,6 +805,11 @@ it("bounds early exits per chat across pages and leaves unfinished work unpublis
     },
     true,
   );
+  work.observe("dispatch_action", {}, true);
+  observe("dispatch_action", {
+    tool: { name: "sessions_history" },
+    result: { details: { sessionKey: key, offset: 0 } },
+  });
   page(key, 0);
   expect(work.checkReply(failed)).toContain("offset 10");
   page(key, 10);
@@ -819,8 +824,16 @@ it("bounds early exits per chat across pages and leaves unfinished work unpublis
   });
   expect(() => work.publicationWindow(key, 1000)).toThrow("No complete read");
   page(other, 0);
-  work.observe("sessions_history", {}, true);
+  work.observe(
+    "sessions_history",
+    { details: { sessionKey: other, offset: 10, status: "forbidden" } },
+    true,
+  );
+  page(key, 0);
   expect(work.checkReply(failed)).toBeUndefined();
   page(other, 10);
   expect(work.checkReply(failed)).toContain("offset 20");
+  expect(work.checkReply(failed)).toContain("offset 20");
+  work.observe("knowledge_finish_conversation", {}, true);
+  expect(work.checkReply("Scribe status: needs attention")).toBeUndefined();
 });

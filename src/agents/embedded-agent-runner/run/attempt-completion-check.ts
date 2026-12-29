@@ -60,7 +60,7 @@ export function prepareAttemptCompletionCheck(
     return undefined;
   }
   const onAgentToolResult: typeof attempt.onAgentToolResult = (event) => {
-    observer?.observe(event.toolName, event.result, event.isError);
+    observer?.observe(event.toolName, event.result, event.isError, event.historyRead);
     attempt.onAgentToolResult?.(event);
   };
 

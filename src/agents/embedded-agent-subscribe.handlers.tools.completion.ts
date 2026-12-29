@@ -131,15 +131,6 @@ export async function prepareToolExecutionEnd(
   if (connectAction) {
     ctx.state.latestMcpConnectAction = connectAction;
   }
-  try {
-    ctx.params.onAgentToolResult?.({
-      toolName,
-      result: sanitizedResult,
-      isError: observerIsError,
-    });
-  } catch (error) {
-    ctx.log.warn(`onAgentToolResult handler failed: tool=${toolName} error=${String(error)}`);
-  }
   const eventResult = isExecToolName(toolName)
     ? capLiveExecResult(sanitizedResult)
     : sanitizedResult;
@@ -154,6 +145,30 @@ export async function prepareToolExecutionEnd(
   const executionPrevented = consumePreExecutionBlockedToolCall(toolCallId, runId);
   const structuredReplaySafe = consumeStructuredReplaySafeToolCall(toolCallId, runId);
   const startArgs = asOptionalObjectRecord(adjustedArgs) ?? initialArgs;
+  try {
+    const args =
+      toolName === "dispatch_action" ? asOptionalObjectRecord(startArgs?.args) : startArgs;
+    const history =
+      toolName === "sessions_history" ||
+      (toolName === "dispatch_action" &&
+        asOptionalObjectRecord(readToolResultDetails(sanitizedResult)?.tool)?.name ===
+          "sessions_history");
+    ctx.params.onAgentToolResult?.({
+      toolName,
+      result: sanitizedResult,
+      isError: observerIsError,
+      ...(observerIsError && history && typeof args?.sessionKey === "string"
+        ? {
+            historyRead: {
+              sessionKey: args.sessionKey,
+              offset: typeof args.offset === "number" ? args.offset : 0,
+            },
+          }
+        : {}),
+    });
+  } catch (error) {
+    ctx.log.warn(`onAgentToolResult handler failed: tool=${toolName} error=${String(error)}`);
+  }
   const explicitHideFromChannelProgress =
     evt.hideFromChannelProgress === true || startData?.hideFromChannelProgress === true;
   const callSummary = buildToolCallSummary(

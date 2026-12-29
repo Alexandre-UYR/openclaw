@@ -9,6 +9,7 @@ import {
   type ChatHistoryDeltaResult,
   type ChatPendingInputsPage,
 } from "../../../packages/gateway-protocol/src/schema/logs-chat.js";
+import { stripReasoningTagsFromMarkdown } from "../../../packages/markdown-core/src/reasoning-tags-batch.js";
 import type { ChatHistoryResponsePage } from "../../config/sessions/session-history-types.js";
 import { resolvePersistedSessionStoreOwnerForKey } from "../../config/sessions/session-store-owner.js";
 import type { OpenClawConfig } from "../../config/types.openclaw.js";
@@ -210,11 +211,16 @@ function sanitizeHistoryMessage(
     meta?.reason === "display-cap" &&
     (meta.truncatedField === "details" || (conversationOnly && meta.truncatedField === "activity"));
   let truncated = meta?.truncated === true && !discardedOnly;
-  if (discardedOnly) {
+  if (discardedOnly || (learning && meta?.replyToMessage)) {
     const retained = { ...meta };
-    delete retained.truncated;
-    delete retained.reason;
-    delete retained.truncatedField;
+    if (learning) {
+      delete retained.replyToMessage;
+    }
+    if (discardedOnly) {
+      delete retained.truncated;
+      delete retained.reason;
+      delete retained.truncatedField;
+    }
     if (Object.keys(retained).length) {
       entry["__openclaw"] = retained;
     } else {
@@ -224,7 +230,11 @@ function sanitizeHistoryMessage(
   const visibleTextMaxChars = isToolResultEnvelope(entry)
     ? SESSIONS_HISTORY_TEXT_MAX_CHARS
     : maxChars;
-  const sanitizeText = (text: string, fieldMaxChars = visibleTextMaxChars, counts = true) => {
+  const sanitizeText = (value: string, fieldMaxChars = visibleTextMaxChars, counts = true) => {
+    const text =
+      learning && entry.role === "assistant"
+        ? stripReasoningTagsFromMarkdown(value, { mode: "strict", scope: "all" })
+        : value;
     if (text.length <= fieldMaxChars) {
       return text;
     }

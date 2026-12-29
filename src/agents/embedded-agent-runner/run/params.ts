@@ -162,7 +162,12 @@ export type RunEmbeddedAgentParams = Pick<
   streamReasoningInNonStreamModes?: boolean;
   onReasoningEnd?: () => void | Promise<void>;
   onToolResult?: (payload: ReplyPayload) => void | Promise<void>;
-  onAgentToolResult?: (event: { toolName: string; result: unknown; isError: boolean }) => void;
+  onAgentToolResult?: (event: {
+    toolName: string;
+    result: unknown;
+    isError: boolean;
+    historyRead?: { sessionKey: string; offset: number };
+  }) => void;
   onAutoCompactionSucceeded?: (count: number) => void;
   onAgentEvent?: (evt: EmbeddedAgentEvent) => void | Promise<void>;
   onToolStreamBoundary?: () => void | Promise<void>;

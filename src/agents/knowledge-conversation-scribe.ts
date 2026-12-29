@@ -129,12 +129,25 @@ export class ConversationScribeWork {
     }
   }
 
-  observe(name: string, result: unknown, error: boolean) {
+  observe(
+    name: string,
+    result: unknown,
+    error: boolean,
+    historyRead?: { sessionKey: string; offset: number },
+  ) {
     const data = asOptionalRecord(asOptionalRecord(result)?.details);
     const nested = name === "dispatch_action" ? asOptionalRecord(data?.tool)?.name : undefined;
     const tool = typeof nested === "string" ? nested : name;
+    if (tool !== name) {
+      this.failedTools.delete(name);
+    }
     const outcome =
       tool === name ? data : asOptionalRecord(asOptionalRecord(data?.result)?.details);
+    const page = historyRead ?? outcome;
+    const failureKey =
+      tool === "sessions_history" && typeof page?.sessionKey === "string"
+        ? JSON.stringify([tool, page.sessionKey, page.offset ?? 0])
+        : tool;
     if (
       tool === "sessions_history" &&
       outcome?.status === "error" &&
@@ -143,6 +156,7 @@ export class ConversationScribeWork {
     ) {
       const window = this.windows.get(outcome.error.slice("No session found: ".length));
       if (window && (outstanding(window) || window.state === "missing")) {
+        this.failedTools.delete(failureKey);
         window.state = "missing";
         return;
       }
@@ -153,9 +167,9 @@ export class ConversationScribeWork {
       outcome?.status === "forbidden" ||
       typeof outcome?.error === "string"
     ) {
-      this.failedTools.add(tool);
+      this.failedTools.add(failureKey);
     } else {
-      this.failedTools.delete(tool);
+      this.failedTools.delete(failureKey);
     }
     if (!data) {
       return;
@@ -644,7 +658,7 @@ export class ConversationScribeWork {
     const failed = /^scribe status\s*:\s*failed\b/i.test(status ?? "");
 
     let deferred = false;
-    if (mode === "followUp" && !this.failedTools.size && this.planned && !this.more) {
+    if (mode === "followUp" && this.planned && !this.more) {
       for (const [key, window] of this.windows) {
         if (
           !this.listed.has(key) ||
@@ -655,6 +669,9 @@ export class ConversationScribeWork {
           !Number.isSafeInteger(window.nextOffset)
         ) {
           continue;
+        }
+        if (this.failedTools.size) {
+          return undefined;
         }
         const reminders = this.pageReminders.get(key) ?? 0;
         if (reminders < 2) {
@@ -734,18 +751,9 @@ export class ConversationScribeWork {
     if (!hint && retry) {
       hint = `Some planned histories are incomplete. Retry ${JSON.stringify(retry[0])} at offset ${retry[1].nextOffset ?? 0} with conversationOnly: true, limit: 1, maxChars: 64000 before reporting incomplete.`;
     }
-    if (
-      !hint &&
-      incomplete.length &&
-      !allowIncomplete &&
-      incomplete.every(([, window]) => window.pageDeferred)
-    ) {
-      hint =
-        "Leave exhausted chats incomplete with checkpoints unchanged. Report Scribe status: needs attention with counts.";
-    }
     if (!hint && incomplete.length && !allowIncomplete) {
       hint =
-        "Some planned histories are incomplete. Retry each affected offset once with conversationOnly: true, limit: 1, maxChars: 64000 if not already tried. Keep unresolved checkpoints unchanged and end with Scribe status: needs attention and counts of learned, skipped and incomplete conversations. Do not report incomplete sources as learned.";
+        "Leave exhausted chats incomplete with checkpoints unchanged. Report Scribe status: needs attention with counts.";
     }
     if (!hint && missingReport) {
       hint = `Report this completed batch with Scribe status: ${allowIncomplete ? "needs attention" : "on"} and counts of conversations learned, skipped, incomplete and ${this.remaining ?? 0} remaining. Do not repeat writes.`;
