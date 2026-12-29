@@ -186,7 +186,13 @@ it("keeps a rejected Scribe correction from inserting a second active deadline",
   const readings = new Set<string>();
   const startRun = () => {
     context.toolBindings = {
-      knowledge_plugin_corrections: { binding: "agent:main", refs: new Map(), pending, readings, pages: new Map() },
+      knowledge_plugin_corrections: {
+        binding: "agent:main",
+        refs: new Map(),
+        pending,
+        readings,
+        pages: new Map(),
+      },
     };
   };
   startRun();
@@ -258,10 +264,12 @@ it("keeps a rejected Scribe correction from inserting a second active deadline",
   expect((await search()).hits.map((row: { id: string }) => row.id)).toEqual([hit.id]);
   expect(String(fallback)).toContain("knowledge_correct");
   expect(pending.has(hit.id)).toBe(true);
-  await expect(tool("knowledge_correct", {
-    ...change,
-    replacement: { ...change.replacement, evidence: [original.attribution] },
-  })).rejects.toThrow(/evidence from this run/);
+  await expect(
+    tool("knowledge_correct", {
+      ...change,
+      replacement: { ...change.replacement, evidence: [original.attribution] },
+    }),
+  ).rejects.toThrow(/evidence from this run/);
   const receipt = await tool("knowledge_correct", change);
   expect([...pending]).toEqual(["typo"]);
   await expect(tool("knowledge_remember", update)).rejects.toThrow(/knowledge_correct/);

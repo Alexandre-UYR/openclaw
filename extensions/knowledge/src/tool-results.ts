@@ -539,9 +539,14 @@ function requireScribeEvidence(run: PluginCorrections, citations: unknown) {
   if (
     !Array.isArray(citations) ||
     !citations.length ||
-    !citations.every((item: unknown) => isRecord(item) && typeof item.source === "string" && current.has(item.source))
+    !citations.every(
+      (item: unknown) =>
+        isRecord(item) && typeof item.source === "string" && current.has(item.source),
+    )
   ) {
-    throw new Error("Cite evidence from this run. Use knowledge_record with includeEvidence=true on the page you just saved and copy its source ID.");
+    throw new Error(
+      "Cite evidence from this run. Use knowledge_record with includeEvidence=true on the page you just saved and copy its source ID.",
+    );
   }
 }
 
@@ -586,10 +591,17 @@ export function leanToolResults(
     ...h,
     record: async (input, context) => {
       const output = await h.record_detail(input, context);
-      const page = context.source === "tool" && pluginCorrections(context.tool.toolBindings)?.pages.get(input.id);
+      const page =
+        context.source === "tool" &&
+        pluginCorrections(context.tool.toolBindings)?.pages.get(input.id);
       if (page) {
         for (const citation of output.evidence ?? []) {
-          if (citation.verified && citation.sha256 === page.sha256 && citation.attribution === page.attribution && citation.source) {
+          if (
+            citation.verified &&
+            citation.sha256 === page.sha256 &&
+            citation.attribution === page.attribution &&
+            citation.source
+          ) {
             page.source = citation.source;
           }
         }
@@ -637,7 +649,10 @@ export function leanToolResults(
     save_page: project(h.save_page, (published, input, context) => {
       const run = pluginCorrections(context.tool.toolBindings);
       if (run && published.state === "published" && published.id && input.source) {
-        run.pages.set(published.id, { sha256: digest(input.source.text), attribution: input.source.attribution });
+        run.pages.set(published.id, {
+          sha256: digest(input.source.text),
+          attribution: input.source.attribution,
+        });
       }
       return leanReceipt(published);
     }),
