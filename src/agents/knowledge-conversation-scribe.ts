@@ -16,6 +16,7 @@ type ConversationWindow = {
   nextOffset?: number;
   complete?: boolean;
   exhausted?: boolean;
+  pageDeferred?: boolean;
   exhaustedOffset?: number;
   truncatedCount?: number;
   released?: boolean;
@@ -57,7 +58,7 @@ export class ConversationScribeWork {
   private unavailable = 0;
   private readonly deferred = new Set<string>();
   private readonly pageReminders = new Map<string, number>();
-  private toolFailed = false;
+  private readonly failedTools = new Set<string>();
   private lastHint?: string;
   private stalls = 0;
   failure?: string;
@@ -130,23 +131,32 @@ export class ConversationScribeWork {
 
   observe(name: string, result: unknown, error: boolean) {
     const data = asOptionalRecord(asOptionalRecord(result)?.details);
+    const nested = name === "dispatch_action" ? asOptionalRecord(data?.tool)?.name : undefined;
+    const tool = typeof nested === "string" ? nested : name;
+    const outcome =
+      tool === name ? data : asOptionalRecord(asOptionalRecord(data?.result)?.details);
     if (
-      name === "sessions_history" &&
-      data?.status === "error" &&
-      typeof data.error === "string" &&
-      data.error.startsWith("No session found: ")
+      tool === "sessions_history" &&
+      outcome?.status === "error" &&
+      typeof outcome.error === "string" &&
+      outcome.error.startsWith("No session found: ")
     ) {
-      const window = this.windows.get(data.error.slice("No session found: ".length));
-      if (window && outstanding(window)) {
+      const window = this.windows.get(outcome.error.slice("No session found: ".length));
+      if (window && (outstanding(window) || window.state === "missing")) {
         window.state = "missing";
         return;
       }
     }
-    this.toolFailed ||=
+    if (
       error ||
-      data?.status === "error" ||
-      data?.status === "forbidden" ||
-      typeof data?.error === "string";
+      outcome?.status === "error" ||
+      outcome?.status === "forbidden" ||
+      typeof outcome?.error === "string"
+    ) {
+      this.failedTools.add(tool);
+    } else {
+      this.failedTools.delete(tool);
+    }
     if (!data) {
       return;
     }
@@ -289,7 +299,7 @@ export class ConversationScribeWork {
         return;
       }
       const reset = data.windowReset === true;
-      if (reset && window.state === "incomplete" && !window.exhausted) {
+      if (reset && window.state === "incomplete" && !window.pageDeferred) {
         window.state = "pending";
         window.exhausted = false;
       }
@@ -628,13 +638,13 @@ export class ConversationScribeWork {
     return report;
   };
 
-  checkReply(finalText: string) {
+  checkReply(finalText: string, mode: "followUp" | "validate" = "followUp") {
     const { text } = prepareAgentRunTerminalReply({ rawText: finalText });
     const status = scribeStatusLine(text);
     const failed = /^scribe status\s*:\s*failed\b/i.test(status ?? "");
 
     let deferred = false;
-    if (!this.toolFailed && this.planned && !this.more) {
+    if (mode === "followUp" && !this.failedTools.size && this.planned && !this.more) {
       for (const [key, window] of this.windows) {
         if (
           !this.listed.has(key) ||
@@ -653,6 +663,7 @@ export class ConversationScribeWork {
         }
         window.state = "incomplete";
         window.exhausted = true;
+        window.pageDeferred = true;
         deferred = true;
       }
     }
@@ -727,7 +738,7 @@ export class ConversationScribeWork {
       !hint &&
       incomplete.length &&
       !allowIncomplete &&
-      incomplete.every(([, window]) => window.exhausted)
+      incomplete.every(([, window]) => window.pageDeferred)
     ) {
       hint =
         "Leave exhausted chats incomplete with checkpoints unchanged. Report Scribe status: needs attention with counts.";

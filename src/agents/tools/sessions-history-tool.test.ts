@@ -621,7 +621,7 @@ it("omits Claude CLI tool blocks and signature-only thinking only for conversati
     ],
     __openclaw: { id: "claude-answer", importedFrom: "claude-cli" },
   };
-  const learning = historyFixture({ messages: [imported] }, { historyAfter: () => undefined });
+  const learning = historyFixture({ messages: [imported] }, { conversationScribe: true });
   expect(
     readHistoryDetails(
       await learning.tool.execute("learn", { sessionKey: "main", conversationOnly: true }),

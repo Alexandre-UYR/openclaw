@@ -537,6 +537,7 @@ async function readMatchingActivityPages(options: {
 
 export function createSessionsHistoryTool(opts?: {
   adaptiveRead?: boolean;
+  conversationScribe?: boolean;
   historyAfter?: (key: string, result: object) => number | undefined;
   recoveryExhausted?: (key: string, offset: number) => void;
   recoverBoundary?: (key: string, offset: number) => boolean;
@@ -824,7 +825,7 @@ export function createSessionsHistoryTool(opts?: {
                 sanitizeHistoryMessage(message, {
                   maxChars,
                   conversationOnly,
-                  learning: Boolean(opts?.historyAfter),
+                  learning: opts?.conversationScribe,
                 }),
               );
             const pending =

@@ -706,6 +706,7 @@ function* createOpenClawToolsSteps(
       ...sessionLookupToolOptions,
       modelContextWindowTokens: options?.modelContextWindowTokens,
       getToolResultMaxBytes: options?.getToolResultMaxBytes,
+      conversationScribe: options?.toolBindings?.knowledge_scribe === "conversations",
       adaptiveRead: sessionReadAgentOnly && options?.toolBindings?.knowledge_adaptive_read === true,
       ...(sessionReadAgentOnly && typeof historyAfter === "function"
         ? {

@@ -794,14 +794,33 @@ it("bounds early exits per chat across pages and leaves unfinished work unpublis
     { details: { status: "error", error: `No session found: ${missing}` } },
     true,
   );
+  work.observe(
+    "dispatch_action",
+    {
+      details: {
+        status: "error",
+        tool: { name: "sessions_history" },
+        result: { details: { status: "error", error: `No session found: ${missing}` } },
+      },
+    },
+    true,
+  );
   page(key, 0);
   expect(work.checkReply(failed)).toContain("offset 10");
   page(key, 10);
   expect(work.checkReply("Done")).toContain("offset 20");
   expect(work.checkReply(failed)).toContain(other);
-  observe("sessions_history", { sessionKey: key, offset: 20, messages: [], hasMore: false });
+  observe("sessions_history", { sessionKey: key, windowReset: true });
+  observe("sessions_history", {
+    sessionKey: key,
+    offset: 0,
+    messages: [{ timestamp: 1000 }],
+    hasMore: false,
+  });
   expect(() => work.publicationWindow(key, 1000)).toThrow("No complete read");
   page(other, 0);
   work.observe("sessions_history", {}, true);
   expect(work.checkReply(failed)).toBeUndefined();
+  page(other, 10);
+  expect(work.checkReply(failed)).toContain("offset 20");
 });
