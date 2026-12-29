@@ -82,6 +82,8 @@ export type ScribeJob = {
   };
 };
 
+export type PluginScribe = { job: ScribeJob; status: ScribeStatus };
+
 export type ScribeRun = {
   report?: ScribeResult;
   result?: { outcome: string };
@@ -725,8 +727,14 @@ export async function loadScribes(
           ? await loadRuns(host, job, agentId, false, session, []).catch(() => undefined)
           : undefined;
       const latest = loaded?.latest;
-      const status = deriveStatus({ job, session, latest, result: latest?.report, setupSent: true });
-      return { ...job, status };
+      const status = deriveStatus({
+        job,
+        session,
+        latest,
+        result: latest?.report,
+        setupSent: true,
+      });
+      return { job, status };
     }),
   );
   return { snapshots, pluginJobs, complete };

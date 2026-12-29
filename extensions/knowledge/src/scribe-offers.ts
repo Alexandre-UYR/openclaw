@@ -4,7 +4,7 @@ import { button, el } from "./page-dom.js";
 import { dialogFrame, scribeTile, show } from "./scribe-dialog.js";
 import { declareScribe, runScribeNow } from "./scribes-actions.js";
 import { SCRIBES, scribeDeclarationKey } from "./scribes-catalog.js";
-import type { ScribeJob } from "./scribes-state.js";
+import type { PluginScribe } from "./scribes-state.js";
 import { storeLabel, storeOf } from "./store-entries.js";
 
 type Plugin = {
@@ -32,7 +32,7 @@ const assessments = new WeakMap<Page, Map<string, Assessment>>();
 const sourceId = (id: string) => `plugin-${id}` as const;
 const tile = () => scribeTile({ icon: "box", tone: "teal" });
 
-async function sources(ui: Page, agentId: string, jobs: ScribeJob[]): Promise<Source[]> {
+async function sources(ui: Page, agentId: string, jobs: PluginScribe[]): Promise<Source[]> {
   const host = ui.s.context.host;
   const { plugins } = await host.request<{ plugins: Plugin[] }>("plugins.list", {});
   const candidates = plugins.filter(
@@ -41,7 +41,7 @@ async function sources(ui: Page, agentId: string, jobs: ScribeJob[]): Promise<So
       plugin.enabled &&
       plugin.mcpAuth?.some((server) => server.state === "authorized") &&
       !SCRIBES.some((scribe) => scribe.plugin?.id === plugin.id) &&
-      !jobs.some((job) => job.declarationKey === scribeDeclarationKey(sourceId(plugin.id))),
+      !jobs.some(({ job }) => job.declarationKey === scribeDeclarationKey(sourceId(plugin.id))),
   );
   if (!candidates.length) {
     return [];
@@ -177,7 +177,12 @@ function setup(ui: Page, agentId: string, store: string, { plugin, readers }: So
   show(frame.dialog);
 }
 
-export async function offerPluginScribes(ui: Page, n: number, root: HTMLElement, jobs: ScribeJob[]) {
+export async function offerPluginScribes(
+  ui: Page,
+  n: number,
+  root: HTMLElement,
+  jobs: PluginScribe[],
+) {
   const agentId = ui.viewedAgent();
   const entry = ui.s.storesSnapshot && storeOf(ui.s.storesSnapshot, agentId);
   if (!entry) {

@@ -44,10 +44,10 @@ import {
   isOn,
   loadScribes,
   neededPluginState,
+  type PluginScribe,
   type ScribeDetection,
   type ScribeJob,
   type ScribeSnapshot,
-  type ScribeStatus,
 } from "./scribes-state.js";
 import { replacementButton, update, updateNotice, upgradeNotice } from "./scribes-updates.js";
 import { storeLabel, storeOf } from "./stores-view.js";
@@ -301,7 +301,7 @@ function list(
   ui: Page,
   snapshots: ScribeSnapshot[],
   detection: ScribeDetection,
-  pluginJobs: (ScribeJob & { status: ScribeStatus })[],
+  pluginJobs: PluginScribe[],
   complete: boolean,
   generation: number,
 ) {
@@ -353,7 +353,7 @@ function list(
   return root;
 }
 
-function pluginScribeRow(ui: Page, job: ScribeJob & { status: ScribeStatus }) {
+function pluginScribeRow(ui: Page, { job, status }: PluginScribe) {
   const row = el("div", undefined, "scribe-row");
   const copy = el("span", undefined, "scribe-copy");
   copy.append(
@@ -361,7 +361,7 @@ function pluginScribeRow(ui: Page, job: ScribeJob & { status: ScribeStatus }) {
     el("span", scheduleText(job.schedule), "scribe-meta"),
   );
   const buttons = el("span", undefined, "scribe-actions");
-  buttons.append(statusChip(job.status));
+  buttons.append(statusChip(status));
   const key = job.sessionKey;
   if (key) {
     buttons.append(

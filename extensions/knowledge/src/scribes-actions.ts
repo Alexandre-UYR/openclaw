@@ -152,16 +152,11 @@ export async function scheduleDefaultConsolidation(host: ControlUiHost, base: Pa
   });
   const options = defaultOptions(id);
   const setup = scribeSetup(id, "ongoing", options);
-  await declareScribe(
-    host,
-    { scribe, jobs: [], session: { key, displayName } },
-    agent,
-    {
-      schedule: { kind: "cron", expr: options.schedule, tz: setup.timezone },
-      runMessage: ongoingPrompt(setup),
-      saved: { job: {}, payload: { toolsAllow: ["skills_read", "knowledge_*"] } },
-    },
-  );
+  await declareScribe(host, { scribe, jobs: [], session: { key, displayName } }, agent, {
+    schedule: { kind: "cron", expr: options.schedule, tz: setup.timezone },
+    runMessage: ongoingPrompt(setup),
+    saved: { job: {}, payload: { toolsAllow: ["skills_read", "knowledge_*"] } },
+  });
 }
 
 export async function startScribe(
