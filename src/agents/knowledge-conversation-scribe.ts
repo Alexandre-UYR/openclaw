@@ -161,7 +161,8 @@ export class ConversationScribeWork {
       error ||
       outcome?.status === "error" ||
       outcome?.status === "forbidden" ||
-      typeof outcome?.error === "string"
+      typeof outcome?.error === "string" ||
+      (tool === "knowledge_finish_conversation" && outcome?.state !== "published")
     ) {
       const readWindow =
         tool === "sessions_history" && typeof failureSource === "string"
@@ -172,7 +173,7 @@ export class ConversationScribeWork {
       } else if (
         !readWindow &&
         (tool === "knowledge_finish_conversation" ||
-          tool === "sessions_history" ||
+          (tool === "sessions_history" && !failureSource) ||
           tool === "knowledge_plan_conversations" ||
           tool === "sessions_list")
       ) {
@@ -678,29 +679,26 @@ export class ConversationScribeWork {
 
     let deferred = false;
     if (mode === "followUp" && this.planned && !this.more) {
-      for (const [key, window] of this.windows) {
+      const active = [...this.windows].filter(
+        ([key, window]) => this.listed.has(key) && !window.released && outstanding(window),
+      );
+      const readFailed = active.some(([, window]) => window.readFailed);
+      if (this.failedTools.size || (failed && readFailed)) {
+        if (failed) {
+          return undefined;
+        }
+        this.failure = "Scribe status: failed — a tool error left planned work unverified.";
+        return this.failure;
+      }
+      for (const [key, window] of active) {
         if (
-          !this.listed.has(key) ||
-          window.released ||
+          window.readFailed ||
           window.state !== "pending" ||
           window.complete ||
           !window.nextOffset ||
           !Number.isSafeInteger(window.nextOffset)
         ) {
           continue;
-        }
-        if (
-          this.failedTools.size ||
-          [...this.windows].some(
-            ([id, item]) =>
-              this.listed.has(id) && !item.released && outstanding(item) && item.readFailed,
-          )
-        ) {
-          if (failed) {
-            return undefined;
-          }
-          this.failure = "Scribe status: failed — a tool error left planned history unread.";
-          return this.failure;
         }
         const reminders = this.pageReminders.get(key) ?? 0;
         if (reminders < 2) {
@@ -711,6 +709,10 @@ export class ConversationScribeWork {
         window.exhausted = true;
         window.pageDeferred = true;
         deferred = true;
+      }
+      if (readFailed) {
+        this.failure = "Scribe status: failed — a tool error left planned history unread.";
+        return this.failure;
       }
     }
     if (failed && !deferred) {

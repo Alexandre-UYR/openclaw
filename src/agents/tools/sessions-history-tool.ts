@@ -205,16 +205,30 @@ function learningText(parts: string[]) {
   if (!tags.length) {
     return parts;
   }
-  const code = findMarkdownCodeSpans(source);
+  const code = findMarkdownCodeSpans(parts.join("\n"));
+  let partIndex = 0;
+  let partEnd = parts[0]?.length ?? 0;
   const visible: Array<[number, number]> = [];
   let depth = 0;
   let cursor = 0;
   for (const tag of tags) {
-    if (isInsideCode(tag.index, code)) {
+    while (partIndex + 1 < parts.length && tag.index >= partEnd) {
+      partEnd += parts[++partIndex]!.length;
+    }
+    if (isInsideCode(tag.index + partIndex, code)) {
       continue;
     }
     if (!depth) {
-      visible.push([cursor, tag.index]);
+      if (
+        tag.isClose &&
+        !tag.isSelfClosing &&
+        source.slice(cursor, tag.index).trim() &&
+        source.slice(tag.index + tag.text.length).trim()
+      ) {
+        visible.length = 0;
+      } else {
+        visible.push([cursor, tag.index]);
+      }
     }
     if (!tag.isSelfClosing) {
       depth = tag.isClose ? Math.max(0, depth - 1) : depth + 1;
