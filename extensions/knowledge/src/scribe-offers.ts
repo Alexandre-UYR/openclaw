@@ -31,7 +31,7 @@ type Assessment = { answer: Promise<string | null>; dismissed: boolean };
 const assessments = new WeakMap<Page, Map<string, Assessment>>();
 const readerTag = "mcp:read-only:";
 const connection = (tool: Tool) =>
-  tool.tags?.find((tag) => tag.startsWith(readerTag))?.slice(readerTag.length);
+  tool.tags?.find((tag) => tag.startsWith(readerTag))?.slice(readerTag.length) ?? "";
 const tile = () => scribeTile({ icon: "box", tone: "teal" });
 
 async function sources(

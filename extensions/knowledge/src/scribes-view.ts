@@ -375,19 +375,20 @@ function pluginScribeRow(ui: Page, { job, status }: PluginScribe) {
   if (ui.s.context.host.connection.canAdmin) {
     const toggle = button(
       t(job.enabled ? "knowledge.scribes.disable" : "knowledge.scribes.enable"),
-      async () => {
-        toggle.disabled = true;
-        try {
-          await setScribePaused(ui.s.context.host, job, job.enabled);
-          await ui.load();
-        } catch {
-          ui.announce(t("knowledge.scribes.offer.changeFailed"));
-        } finally {
-          toggle.disabled = false;
-        }
-      },
+      () => void changeSchedule(),
       "knowledge-button knowledge-small",
     );
+    async function changeSchedule() {
+      toggle.disabled = true;
+      try {
+        await setScribePaused(ui.s.context.host, job, job.enabled);
+        await ui.load();
+      } catch {
+        ui.announce(t("knowledge.scribes.offer.changeFailed"));
+      } finally {
+        toggle.disabled = false;
+      }
+    }
     buttons.append(toggle);
   }
   row.append(scribeTile({ icon: "box", tone: "teal" }), copy, buttons);

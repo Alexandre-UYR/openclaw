@@ -115,7 +115,7 @@ export function fixture(world: {
         return { ok: true, aborted: true, runIds: [params?.runId] };
       case "cron.run":
         if (world.runRefusal) {
-          return { reason: world.runRefusal };
+          return { ok: true, ran: false, reason: world.runRefusal };
         }
         return { ok: true, enqueued: true, runId: "run-1" };
       case "cron.add":

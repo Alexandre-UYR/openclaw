@@ -1483,16 +1483,13 @@ it.each([
     "OpenClaw couldn’t start the run with this automation’s current settings. Review its settings in Automations.",
   ],
 ])("shows recovery guidance for a %s Run now refusal", async (reason, copy) => {
-  const { render, ui, request, load } = fixture({
+  const { render, ui, load } = fixture({
     sessions: reviewSession,
     jobs: [reviewJob],
+    runRefusal: reason,
   });
   ui.s.scribe = "claim-consolidation";
   const view = await render();
-  const answer = request.getMockImplementation()!;
-  request.mockImplementation(async (method: string, params?: Record<string, unknown>) =>
-    method === "cron.run" ? { ok: true, ran: false, reason } : answer(method, params),
-  );
   buttonNamed(view, "Run now").click();
   await vi.waitFor(() => expect(view.querySelector(".knowledge-error")?.textContent).toBe(copy));
   expect(ui.announce).not.toHaveBeenCalledWith("Run requested for Knowledge Consolidation.");
