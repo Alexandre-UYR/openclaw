@@ -172,8 +172,12 @@ it("keeps a connected Scribe from citing a changed passage or writing to another
       source: { ...source, text },
     });
   await expect(save("Due October 22.")).rejects.toThrow(/exact passage/);
+  run.readings.clear();
+  run.readings.add("P-107 Due October 14.\nP-108 Due October 22.");
+  await expect(save("Due October 22.")).rejects.toThrow(/exact passage/);
+  await expect(save("P-107 Due October 14.")).resolves.toHaveProperty("id");
   run.binding = "named:team";
-  await expect(save(source.text)).rejects.toThrow(/store changed/);
+  await expect(save("P-107 Due October 14.")).rejects.toThrow(/store changed/);
 });
 
 it("keeps a rejected Scribe correction from inserting a second active deadline", async () => {

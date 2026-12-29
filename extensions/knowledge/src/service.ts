@@ -115,7 +115,7 @@ function citesReading(reading: string, source: { text: string; attribution: stri
   try {
     value = JSON.parse(reading);
   } catch {
-    return reading.includes(source.text) && reading.includes(source.attribution);
+    return reading.includes(source.text) && source.text.includes(source.attribution);
   }
   const records: unknown[] = [value];
   while (records.length) {
@@ -355,7 +355,7 @@ export function createKnowledgeService(
           const source = input.source;
           if (!source || ![...run.readings].some((text) => citesReading(text, source))) {
             throw new Error(
-              "Copy the exact passage and its URL or item ID from the same source result.",
+              "Copy the exact passage and its URL or item ID from the same record. For plain text, include the URL or item ID in the quoted passage.",
             );
           }
         }
