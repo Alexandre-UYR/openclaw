@@ -531,10 +531,8 @@ export function trackPluginCorrection(run: PluginCorrections, input: unknown) {
   const full = run.refs.get(suppliedRef) ?? suppliedRef;
   const target = full.includes(":") ? full.split(":")[0] : args.id;
   const replacement = isRecord(args.replacement) ? args.replacement : {};
-  const evidence = replacement.evidence;
-  const citation = Array.isArray(evidence) ? evidence[0] : undefined;
-  const source = isRecord(citation) && typeof citation.source === "string" ? citation.source : "";
-  const attempt = "source:" + source;
+  const attempt =
+    "change:" + digest(JSON.stringify([replacement.evidence, replacement.body, replacement.due_at]));
   run.pending.add(typeof target === "string" && target ? target : attempt);
   return { full, attempt };
 }
@@ -598,7 +596,7 @@ export function leanToolResults(
         pluginCorrections(context.tool.toolBindings)?.pending.size
       ) {
         throw new Error(
-          "Finish the pending correction before saving new facts. Retry knowledge_correct with the current claim’s correctionRef or report that the Scribe needs attention.",
+          "Finish the pending correction before saving new facts. Retry knowledge_correct with the same replacement and the current claim’s correctionRef or report that the Scribe needs attention.",
         );
       }
       return h.remember(input, context);

@@ -190,9 +190,13 @@ it("keeps a rejected Scribe correction from inserting a second active deadline",
       evidence: [update.attribution],
     },
   };
-  await expect(tool("knowledge_correct", { ...change, id: hit.id })).rejects.toThrow(
-    /correctionRef/,
-  );
+  await expect(
+    tool("knowledge_correct", {
+      ...change,
+      id: hit.id,
+      replacement: { ...change.replacement, body: "Alder delivery moved to October 22." },
+    }),
+  ).rejects.toThrow(/correctionRef/);
   await expect(tool("knowledge_correct", { ...change, correctionRef: "typo" })).rejects.toThrow(
     /correctionRef/,
   );
@@ -203,11 +207,16 @@ it("keeps a rejected Scribe correction from inserting a second active deadline",
   expect((await search()).hits.map((row: { id: string }) => row.id)).toEqual([hit.id]);
   expect(String(fallback)).toContain("knowledge_correct");
   expect(pending.has(hit.id)).toBe(true);
-  const receipt = await tool("knowledge_correct", {
-    ...change,
-    replacement: { ...change.replacement, body: "Isla Tran will deliver Alder on October 22, 2027." },
-  });
-  expect(pending.size).toBe(0);
+  await expect(
+    tool("knowledge_correct", {
+      ...change,
+      correctionRef: "another-typo",
+      replacement: { ...change.replacement, body: "Leo will review Alder on October 22." },
+    }),
+  ).rejects.toThrow(/correctionRef/);
+  const receipt = await tool("knowledge_correct", change);
+  expect(pending.size).toBe(1);
+  await expect(tool("knowledge_remember", update)).rejects.toThrow(/knowledge_correct/);
   expect((await detail(hit.id)).lifecycle).toBe("superseded");
   expect((await search()).hits).toMatchObject([{ id: receipt.id }]);
   expect((await detail(receipt.id)).metadata).toMatchObject({
