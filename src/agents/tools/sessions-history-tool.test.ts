@@ -625,7 +625,14 @@ it("omits Claude CLI tool blocks and signature-only thinking only for conversati
     {
       messages: [
         imported,
-        { role: "assistant", content: "<think>hidden</think>Visible" },
+        { role: "assistant", content: "<think>hidden" },
+        {
+          role: "assistant",
+          content: [
+            { type: "text", text: "<think>hidden" },
+            { type: "text", text: "more</think>Visible" },
+          ],
+        },
         {
           role: "user",
           content: "question",
@@ -635,12 +642,15 @@ it("omits Claude CLI tool blocks and signature-only thinking only for conversati
     },
     { conversationScribe: true },
   );
-  const learned = await readHistory(learning.tool, { conversationOnly: true });
-  expect(learned.messages).toEqual([
-    { ...imported, content: [answer] },
-    { role: "assistant", content: "Visible" },
-    { role: "user", content: "question" },
-  ]);
+  for (const conversationOnly of [true, false]) {
+    const learned = await readHistory(learning.tool, { conversationOnly });
+    expect(learned.messages).toEqual([
+      { ...imported, content: [answer] },
+      { role: "assistant", content: "" },
+      { role: "assistant", content: [{ type: "text", text: "Visible" }] },
+      { role: "user", content: "question" },
+    ]);
+  }
   const { tool } = historyFixture({ messages: [imported] });
 
   for (const params of [

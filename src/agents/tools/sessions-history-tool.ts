@@ -233,7 +233,11 @@ function sanitizeHistoryMessage(
   const sanitizeText = (value: string, fieldMaxChars = visibleTextMaxChars, counts = true) => {
     const text =
       learning && entry.role === "assistant"
-        ? stripReasoningTagsFromMarkdown(value, { mode: "strict", scope: "all" })
+        ? stripReasoningTagsFromMarkdown(value, {
+            mode: "strict",
+            scope: "all",
+            recoverUnclosed: false,
+          })
         : value;
     if (text.length <= fieldMaxChars) {
       return text;
@@ -250,7 +254,18 @@ function sanitizeHistoryMessage(
   if (typeof entry.content === "string") {
     entry.content = sanitizeText(entry.content);
   } else if (Array.isArray(entry.content)) {
-    const rawBlocks: unknown[] = entry.content;
+    let rawBlocks: unknown[] = entry.content;
+    if (learning && entry.role === "assistant") {
+      const parts = rawBlocks.flatMap((block) => {
+        const part = asOptionalRecord(block);
+        return isAssistantTextContentBlockType(part?.type) && typeof part?.text === "string"
+          ? [part.text]
+          : [];
+      });
+      rawBlocks = (parts.some((part) => part.includes("<")) ? [parts.join("")] : parts).map(
+        (text) => ({ type: "text", text }),
+      );
+    }
     const blocks: unknown[] = [];
     for (const block of rawBlocks) {
       if (!block || typeof block !== "object") {
@@ -262,9 +277,6 @@ function sanitizeHistoryMessage(
         conversationOnly &&
         entry.role === "assistant" &&
         (isThinkingLikeBlock(record) || record.type === "reasoning");
-      if (learning && reasoningPreview) {
-        continue;
-      }
       if (
         conversationOnly &&
         (isChatHistoryToolActivityBlock(block) ||

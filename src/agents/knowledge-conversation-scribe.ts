@@ -17,6 +17,7 @@ type ConversationWindow = {
   complete?: boolean;
   exhausted?: boolean;
   pageDeferred?: boolean;
+  failedOffset?: number;
   exhaustedOffset?: number;
   truncatedCount?: number;
   released?: boolean;
@@ -137,17 +138,17 @@ export class ConversationScribeWork {
   ) {
     const data = asOptionalRecord(asOptionalRecord(result)?.details);
     const nested = name === "dispatch_action" ? asOptionalRecord(data?.tool)?.name : undefined;
-    const tool = typeof nested === "string" ? nested : name;
+    const tool = historyRead ? "sessions_history" : typeof nested === "string" ? nested : name;
     if (tool !== name) {
       this.failedTools.delete(name);
     }
     const outcome =
       tool === name ? data : asOptionalRecord(asOptionalRecord(data?.result)?.details);
     const page = historyRead ?? outcome;
-    const failureKey =
+    const readWindow =
       tool === "sessions_history" && typeof page?.sessionKey === "string"
-        ? JSON.stringify([tool, page.sessionKey, page.offset ?? 0])
-        : tool;
+        ? this.windows.get(page.sessionKey)
+        : undefined;
     if (
       tool === "sessions_history" &&
       outcome?.status === "error" &&
@@ -156,7 +157,8 @@ export class ConversationScribeWork {
     ) {
       const window = this.windows.get(outcome.error.slice("No session found: ".length));
       if (window && (outstanding(window) || window.state === "missing")) {
-        this.failedTools.delete(failureKey);
+        this.failedTools.delete(tool);
+        delete window.failedOffset;
         window.state = "missing";
         return;
       }
@@ -167,9 +169,19 @@ export class ConversationScribeWork {
       outcome?.status === "forbidden" ||
       typeof outcome?.error === "string"
     ) {
-      this.failedTools.add(failureKey);
+      if (readWindow && typeof page?.offset === "number") {
+        readWindow.failedOffset = page.offset;
+      } else {
+        this.failedTools.add(tool);
+      }
     } else {
-      this.failedTools.delete(failureKey);
+      this.failedTools.delete(tool);
+      if (
+        readWindow &&
+        (outcome?.windowReset === true || readWindow.failedOffset === outcome?.offset)
+      ) {
+        delete readWindow.failedOffset;
+      }
     }
     if (!data) {
       return;
@@ -670,8 +682,15 @@ export class ConversationScribeWork {
         ) {
           continue;
         }
-        if (this.failedTools.size) {
-          return undefined;
+        if (
+          this.failedTools.size ||
+          [...this.windows.values()].some((item) => item.failedOffset !== undefined)
+        ) {
+          if (failed) {
+            return undefined;
+          }
+          this.failure = "Scribe status: failed — a tool error left planned history unread.";
+          return this.failure;
         }
         const reminders = this.pageReminders.get(key) ?? 0;
         if (reminders < 2) {
