@@ -60,7 +60,9 @@ export function fixture(world: {
                   name: "Boards",
                   installed: true,
                   enabled: true,
-                  mcpAuth: [{ serverName: "boards", state: "authorized" }],
+                  mcpAuth: [...new Set(world.sourceTools.map((tool) => tool.mcpServer))].map(
+                    (serverName) => ({ serverName, state: "authorized" }),
+                  ),
                 },
               ]
             : [],

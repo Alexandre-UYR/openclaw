@@ -159,6 +159,13 @@ export async function scheduleDefaultConsolidation(host: ControlUiHost, base: Pa
   });
 }
 
+export async function checkScribeTools(base: Page["base"], agent: string, scribe: string) {
+  const { missing } = await base.invoke("scribe_preflight", { agent, scribe });
+  if (missing.length) {
+    throw new ScribeActionError(t("knowledge.scribes.missingTools", { tools: missing.join(", ") }));
+  }
+}
+
 export async function startScribe(
   host: ScribeHost,
   base: Page["base"],
@@ -169,15 +176,7 @@ export async function startScribe(
   attempt: string,
 ) {
   if (snapshot.scribe.requiredTools) {
-    const { missing } = await base.invoke("scribe_preflight", {
-      agent: agentId,
-      scribe: snapshot.scribe.id,
-    });
-    if (missing.length) {
-      throw new ScribeActionError(
-        t("knowledge.scribes.missingTools", { tools: missing.join(", ") }),
-      );
-    }
+    await checkScribeTools(base, agentId, snapshot.scribe.id);
   }
   if (setup.mode === "once") {
     const sessionKey = await conversation(host, snapshot, agentId);

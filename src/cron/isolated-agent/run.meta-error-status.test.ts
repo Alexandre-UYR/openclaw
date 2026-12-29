@@ -72,18 +72,24 @@ async function useRealOutcome() {
 describe("runCronIsolatedAgentTurn - meta.error status propagation", () => {
   setupRunCronIsolatedAgentTurnSuite();
 
-  it("reports a rejected Scribe correction even when the model says it succeeded", async () => {
-    harness.mockRunCronFallbackPassthrough();
-    await useRealOutcome();
-    harness.runEmbeddedAgentMock.mockImplementationOnce(async ({ toolBindings }) => {
-      toolBindings?.knowledge_plugin_corrections.pending.add("original");
-      return { payloads: [{ text: "Scribe status: on" }], meta: {} };
-    });
-    const result = await runTurn({ job: { declarationKey: "knowledge:scribe:plugin-onenote" } });
-    expect(result.status).toBe("error");
-    expect(result.error).toContain("could not replace");
-    expect(result.outputText).toContain("could not replace");
-  });
+  it.each([
+    ["correction", "could not replace"],
+    ["reader", "set up this Scribe again"],
+  ])(
+    "reports a rejected Scribe %s even when the model says it succeeded",
+    async (reason, message) => {
+      harness.mockRunCronFallbackPassthrough();
+      await useRealOutcome();
+      harness.runEmbeddedAgentMock.mockImplementationOnce(async ({ toolBindings }) => {
+        toolBindings?.knowledge_plugin_corrections.pending.add(reason);
+        return { payloads: [{ text: "Scribe status: on" }], meta: {} };
+      });
+      const result = await runTurn({ job: { declarationKey: "knowledge:scribe:plugin-onenote" } });
+      expect(result.status).toBe("error");
+      expect(result.error).toContain(message);
+      expect(result.outputText).toContain(message);
+    },
+  );
 
   it.each([false, true])(
     "carries native-selected observations to the hook unless delivery replaces the failure (%s)",

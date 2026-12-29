@@ -682,7 +682,7 @@ export function createCronPromptExecutor(
       const message = pending.has("store")
         ? "The Knowledge store changed. Set up this Scribe again for the new store."
         : pending.has("reader")
-          ? "This app’s access changed. Check which records the Scribe can read."
+          ? "This app’s access changed. Check the connected account and set up this Scribe again."
           : "The Scribe could not replace a saved fact. Review the original and try again.";
       fallbackResult.result.payloads = [{ text: message, isError: true }];
       fallbackResult.result.meta.error = { kind: "incomplete_turn", message, fallbackSafe: false };

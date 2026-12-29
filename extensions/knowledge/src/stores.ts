@@ -307,7 +307,11 @@ export class Stores {
 
   async open(
     resolvePrincipal: () => Principal,
-    options: { provision: boolean; cacheOnly?: boolean },
+    options: {
+      provision: boolean;
+      cacheOnly?: boolean;
+      scribe?: { binding: string; pending: Set<string> };
+    },
     epoch = this.epoch,
   ): Promise<Opened> {
     if (options.cacheOnly) {
@@ -337,6 +341,15 @@ export class Stores {
     }
     let snapshot = this.registry.current!,
       state = bindingState(snapshot, binding, false);
+    const { scribe } = options;
+    if (
+      scribe &&
+      scribe.binding !== binding &&
+      scribe.binding !== `${binding}:${snapshot.bindings[binding]}`
+    ) {
+      scribe.pending.add("store");
+      throw new Error("The Knowledge store changed. Set up this Scribe again for the new store.");
+    }
     if (
       (state === "unprovisioned" || state === "initializing") &&
       options.provision &&

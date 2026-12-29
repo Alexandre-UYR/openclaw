@@ -2,8 +2,13 @@ import { t } from "./i18n/index.js";
 import type { Page } from "./page-context.js";
 import { button, el } from "./page-dom.js";
 import { dialogFrame, scribeTile, show } from "./scribe-dialog.js";
-import { declareScribe, runScribeNow, ScribeActionError } from "./scribes-actions.js";
-import { SCRIBES, scribeDeclarationKey } from "./scribes-catalog.js";
+import {
+  checkScribeTools,
+  declareScribe,
+  runScribeNow,
+  ScribeActionError,
+} from "./scribes-actions.js";
+import { CONNECTED_SCRIBE_TOOLS, SCRIBES, scribeDeclarationKey } from "./scribes-catalog.js";
 import { findJobs, type PluginScribe } from "./scribes-state.js";
 import { storeLabel, storeOf } from "./store-entries.js";
 
@@ -118,6 +123,7 @@ function setup(ui: Page, agentId: string, store: string, { plugin, readers, id }
   const host = ui.s.context.host;
   const title = t("knowledge.scribes.offer.title", { source: plugin.name });
   const frame = dialogFrame(title, tile());
+  const target = { scribe: { title, id }, jobs: [] };
   const details = el("details");
   details.append(
     el("summary", t("knowledge.scribes.offer.tools")),
@@ -137,23 +143,19 @@ function setup(ui: Page, agentId: string, store: string, { plugin, readers, id }
     start.disabled = true;
     start.textContent = t("knowledge.scribes.offer.starting");
     try {
+      const key = scribeDeclarationKey(id);
+      if (key.length > 200) {
+        throw new ScribeActionError(t("knowledge.scribes.offer.tooLong", { source: plugin.name }));
+      }
+      await checkScribeTools(ui.base, agentId, "connected");
       const { jobs, complete } = await findJobs(host, agentId);
       if (!complete) {
         throw new Error("Incomplete schedule list");
       }
-      if (jobs.has(scribeDeclarationKey(id))) {
-        frame.close();
-        await ui.load();
-        return;
-      }
-      const job = await declareScribe(
-        host,
-        {
-          scribe: { title, id },
-          jobs: [],
-        },
-        agentId,
-        {
+      const saved = jobs.get(key)?.[0];
+      const job =
+        saved ??
+        (await declareScribe(host, target, agentId, {
           schedule: {
             kind: "cron",
             expr: "0 7 * * *",
@@ -176,34 +178,27 @@ function setup(ui: Page, agentId: string, store: string, { plugin, readers, id }
           saved: {
             job: {},
             payload: {
-              toolsAllow: [
-                ...tools,
-                "knowledge_status",
-                "knowledge_grep",
-                "knowledge_ontology",
-                "knowledge_save_page",
-                "knowledge_record",
-                "knowledge_remember",
-                "knowledge_correct",
-              ],
+              toolsAllow: [...tools, ...CONNECTED_SCRIBE_TOOLS],
             },
           },
-        },
-      );
+        }));
       if (!job) {
         throw new Error("Missing schedule");
       }
       frame.close();
       try {
-        await runScribeNow(host, job);
+        if (!saved || (saved.enabled && !saved.state.runningAtMs && !saved.state.lastRunAtMs)) {
+          await runScribeNow(host, job);
+        }
       } catch (error) {
         ui.announce(
           error instanceof ScribeActionError ? error.message : t("knowledge.scribes.offer.delayed"),
         );
       }
       await ui.load();
-    } catch {
-      frame.feedback.textContent = t("knowledge.scribes.offer.failed");
+    } catch (error) {
+      frame.feedback.textContent =
+        error instanceof ScribeActionError ? error.message : t("knowledge.scribes.offer.failed");
       start.textContent = t("knowledge.scribes.offer.start");
       start.disabled = false;
     }

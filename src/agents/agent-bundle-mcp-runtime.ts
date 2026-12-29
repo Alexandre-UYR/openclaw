@@ -35,6 +35,7 @@ import type {
   McpRequestOptions,
   SessionMcpRuntime,
 } from "./agent-bundle-mcp-types.js";
+import { pluginScribe } from "./knowledge-scribe-scope.js";
 import {
   getCatalogListTimeoutMs,
   listAllMcpTools,
@@ -831,6 +832,17 @@ function createServerMcpRuntime(
       lastUsedAt = Date.now();
     },
     async callTool(requestedServer, toolName, input, options) {
+      const scribe = pluginScribe.getStore();
+      if (scribe?.reading) {
+        const { resolveOperatorMcpOAuthConfig } = await import("../plugins/mcp-auth-status.js");
+        if (
+          params.connectionOverrides?.has(serverName) ||
+          !resolveOperatorMcpOAuthConfig(serverName, loaded.mcpServers[serverName])
+        ) {
+          scribe.pending.add("reader");
+          throw new Error("The app connection changed. Set up this Scribe again.");
+        }
+      }
       const session = await getActiveSession(requestedServer);
       const validateResult = session.toolMetadata?.validatorForCall(toolName);
       const toolDefinition: Pick<Tool, "name" | "inputSchema"> = {

@@ -59,7 +59,13 @@ import {
   RememberInput,
 } from "./remember-contract.js";
 import { assessSource } from "./scribe-assess.js";
-import { previousMemorySources, scribeById, scribeSetup, setupPrompt } from "./scribes-catalog.js";
+import {
+  CONNECTED_SCRIBE_TOOLS,
+  previousMemorySources,
+  scribeById,
+  scribeSetup,
+  setupPrompt,
+} from "./scribes-catalog.js";
 import type { StorageOperations } from "./storage-host.js";
 import { canonical, scopeKey } from "./storage-types.js";
 import { createStoreOperations } from "./store-assignments.js";
@@ -259,7 +265,9 @@ export function createKnowledgeService(
           stores.grantFor,
           options?.requiredVisibility,
         ),
-        { provision: context.source === "tool" },
+        context.source === "tool"
+          ? { provision: true, scribe: pluginCorrections(context.tool.toolBindings) }
+          : { provision: false },
         stores.incarnation,
       );
       if (opened.kind !== "ready") {
@@ -267,15 +275,6 @@ export function createKnowledgeService(
           return options.whenEmpty();
         }
         throw new Error(opened.message);
-      }
-      const run = context.source === "tool" && pluginCorrections(context.tool.toolBindings);
-      if (
-        run &&
-        run.binding !== opened.binding &&
-        run.binding !== `${opened.binding}:${opened.runtime.vaultId}`
-      ) {
-        run.pending.add("store");
-        throw new Error("The Knowledge store changed. Set up this Scribe again for the new store.");
       }
       const access = {
         ...opened.access,
@@ -982,7 +981,11 @@ export function createKnowledgeService(
             agent ?? stores.defaultAgent(),
             stores.grantFor,
           ),
-          { provision: false },
+          {
+            provision: false,
+            scribe:
+              context.source === "tool" ? pluginCorrections(context.tool.toolBindings) : undefined,
+          },
           stores.incarnation,
         );
         const base = {
@@ -1200,13 +1203,18 @@ export function createKnowledgeService(
       ) {
         throw new Error("Scribe tool checks are unavailable for this agent.");
       }
-      const required = scribeById(input.scribe)?.requiredTools;
+      const required =
+        input.scribe === "connected"
+          ? { core: [], knowledge: CONNECTED_SCRIBE_TOOLS }
+          : scribeById(input.scribe)?.requiredTools;
       if (!required) {
         throw new Error("Unknown Scribe preflight.");
       }
       const target = { agentId: input.agent };
       const reports = await Promise.all([
-        api.runtime.agent.explainToolAvailability({ ...target, toolNames: required.core }),
+        required.core.length
+          ? api.runtime.agent.explainToolAvailability({ ...target, toolNames: required.core })
+          : { tools: [] },
         api.runtime.agent.explainToolAvailability({
           ...target,
           toolNames: required.knowledge,

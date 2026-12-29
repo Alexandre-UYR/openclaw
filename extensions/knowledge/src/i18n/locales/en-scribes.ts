@@ -75,6 +75,8 @@ export default {
       start: "Start daily Scribe",
       starting: "Starting…",
       tools: "What this Scribe can read",
+      tooLong:
+        "Can’t schedule {source} with this many connections or long names. Nothing was started.",
       failed: "Couldn’t confirm setup. Check Automations before trying again.",
       delayed: "The schedule was saved. Check Automations to see whether the first run started.",
       changeFailed: "Couldn’t change the schedule. Try again.",

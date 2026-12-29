@@ -73,6 +73,7 @@ import {
   retireSessionMcpRuntimeForSessionKey,
 } from "./agent-bundle-mcp-tools.js";
 import type { SessionMcpRuntime } from "./agent-bundle-mcp-types.js";
+import { pluginScribe } from "./knowledge-scribe-scope.js";
 import { getMcpAppModelContext, updateMcpAppModelContext } from "./mcp-app-model-context.js";
 import * as mcpCatalogListing from "./mcp-catalog-listing.js";
 import * as mcpClientLifecycle from "./mcp-client-lifecycle.js";
@@ -534,6 +535,29 @@ async function expiryRuntime(stateful: boolean, invalidSession = false) {
 }
 
 describe("session MCP runtime", () => {
+  it("stops an OAuth Scribe before the reader reaches a replacement HTTP connection", async () => {
+    const { runtime, state } = await expiryRuntime(true);
+    await runtime.getCatalog();
+    const read = () => runtime.callTool("stateful", "probe", {});
+    const pending = new Set<string>();
+    await expect(
+      pluginScribe.run(
+        {
+          pluginId: "notes",
+          connections: ["original"],
+          readings: new Set(),
+          pending,
+          reading: true,
+        },
+        read,
+      ),
+    ).rejects.toThrow(/connection changed/);
+    expect(pending.has("reader")).toBe(true);
+    expect(state.callAttempts).toHaveLength(0);
+    await read();
+    expect(state.callAttempts).toHaveLength(1);
+  });
+
   it("catalogs canonical and deprecated MCP App tool metadata", async () => {
     const { serverPath } = await stdioFixture("bundle-mcp-app-metadata-", {
       tools: [

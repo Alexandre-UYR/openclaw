@@ -281,6 +281,18 @@ it("use own after sharing: joiner resumes its old store; originating sharer gets
   const own = await f.change("main", { kind: "use_own" });
   expect(own.result.outcome).toBe("applied");
   expect(entry(own.result.snapshot, "agent:main").state).toBe("unprovisioned");
+  const stale = f.as("main");
+  stale.tool.toolBindings = {
+    knowledge_plugin_corrections: {
+      binding: "named:team",
+      readings: new Set(),
+      pages: new Map(),
+      refs: new Map(),
+      pending: new Set(),
+    },
+  };
+  await expect(f.service.records_detail({}, stale)).rejects.toThrow(/store changed/);
+  expect(entry(await f.snapshot(), "agent:main").state).toBe("unprovisioned");
   const team = entry(own.result.snapshot, "named:team");
   expect(team.members).toStrictEqual([]);
   expect(team.state).toBe("ready");

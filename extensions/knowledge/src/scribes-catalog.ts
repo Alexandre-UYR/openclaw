@@ -68,6 +68,16 @@ export const NOTION_SCHEDULE = "0 6 * * *";
 export const REVIEW_WEEKLY_SCHEDULE = "45 3 * * 0";
 export const REVIEW_NIGHTLY_SCHEDULE = "45 3 * * *";
 
+export const CONNECTED_SCRIBE_TOOLS = [
+  "knowledge_status",
+  "knowledge_grep",
+  "knowledge_ontology",
+  "knowledge_save_page",
+  "knowledge_record",
+  "knowledge_remember",
+  "knowledge_correct",
+] as const;
+
 export const SCRIBES: readonly ScribeDefinition[] = [
   {
     id: "claim-consolidation",

@@ -1982,7 +1982,7 @@ it("offers a connected source and schedules only its readers after confirmation"
     description: "Check service status",
     tags: ["mcp:read-only:original"],
   }));
-  const { ui, page, calls, render, create } = fixture({
+  const { ui, page, calls, render, create, preflight } = fixture({
     jobs,
     sessions: { Boards: session },
     runRefusal: "ownerless",
@@ -1998,7 +1998,10 @@ it("offers a connected source and schedules only its readers after confirmation"
     .mockRejectedValueOnce(new Error("timeout"))
     .mockResolvedValueOnce(null)
     .mockResolvedValue("boards__read");
-  Object.assign(ui.base, { invoke: assess });
+  Object.assign(ui.base, {
+    invoke: (action: string, ...args: unknown[]) =>
+      action === "scribe_preflight" ? preflight() : assess(action, ...args),
+  });
   await render();
   await flush();
   expect(page.textContent).not.toContain("Learn from Boards?");
@@ -2050,41 +2053,77 @@ it("offers a connected source and schedules only its readers after confirmation"
   expect(page.textContent).toContain("Session unavailable");
 });
 
-it("checks for a saved schedule before retrying a lost setup response", async () => {
-  const jobs: unknown[] = [];
-  const { ui, page, create, render, request } = fixture({
-    jobs,
-    sourceTools: [
-      {
-        source: "mcp",
-        pluginId: "boards",
-        mcpServer: "boards",
-        id: "boards__read",
-        description: "Read cards",
-        tags: ["mcp:read-only:original"],
-      },
-    ],
+function boardReader(server = "boards", tag = "original") {
+  return {
+    source: "mcp",
+    pluginId: "boards",
+    mcpServer: server,
+    id: `${server}__read`,
+    description: "Read cards",
+    tags: [`mcp:read-only:${tag}`],
+  };
+}
+
+async function openBoardSetup(world: Parameters<typeof fixture>[0]) {
+  const view = fixture({ sourceTools: [boardReader()], ...world });
+  const { ui, render, page, preflight } = view;
+  Object.assign(ui.base, {
+    invoke: async (action: string) =>
+      action === "scribe_preflight" ? preflight() : "boards__read",
   });
+  await render();
+  await vi.waitFor(() => expect(page.textContent).toContain("Learn from Boards?"));
+  buttonNamed(page.querySelector(".scribe-offers")!, "Set up…").click();
+  return { ...view, start: buttonNamed(page, "Start daily Scribe") };
+}
+
+it.each([
+  { world: { missingTools: ["knowledge_correct"] }, message: "knowledge_correct" },
+  {
+    world: {
+      sourceTools: [
+        boardReader("boards", "a".repeat(32)),
+        ...[1, 2, 3, 4].map((n) => boardReader(`boards${n}`, String(n).repeat(32))),
+      ],
+    },
+    message: "Can’t schedule Boards",
+  },
+])("stops connected setup before creating a session for $message", async ({ world, message }) => {
+  const { start, create, page, calls } = await openBoardSetup(world);
+  start.click();
+  await flush();
+  expect(page.textContent).toContain(message);
+  expect(create).not.toHaveBeenCalled();
+  expect(calls.some(([method]) => method === "cron.add")).toBe(false);
+});
+
+it.each([false, true])("recovers a lost setup response (job saved: %s)", async (saved) => {
+  const jobs: unknown[] = [];
+  const { start, create, request, calls } = await openBoardSetup({ jobs });
+  let first = true;
   const send = request.getMockImplementation()!;
   request.mockImplementation(async (method, params) => {
     const result = await send(method, params);
     if (method === "cron.add") {
-      jobs.push({ ...params, id: "boards", state: {} });
-      throw new Error("Response lost");
+      if (saved || !first) {
+        jobs.push({ ...params, id: "job-new", state: {} });
+      }
+      if (first) {
+        first = false;
+        throw new Error("Response lost");
+      }
     }
     return result;
   });
-  Object.assign(ui.base, { invoke: async () => "boards__read" });
-  await render();
-  await vi.waitFor(() => expect(page.textContent).toContain("Learn from Boards?"));
-  buttonNamed(page.querySelector(".scribe-offers")!, "Set up…").click();
-  const start = buttonNamed(page, "Start daily Scribe");
   start.click();
   await vi.waitFor(() => expect(start.disabled).toBe(false));
   start.click();
   await flush();
   expect(create).toHaveBeenCalledTimes(1);
   expect(jobs).toHaveLength(1);
+  expect(calls.filter(([method]) => method === "cron.run")).toEqual([
+    ["cron.run", { id: "job-new", mode: "force" }],
+  ]);
 });
 
 it("skips action-only plugins without calling the model", async () => {
