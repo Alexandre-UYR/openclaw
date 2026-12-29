@@ -110,38 +110,48 @@ const operatorOnly = () =>
     "Selecting an agent's store is an operator inspection; it is not available to agent tools.",
   );
 
-function citesReading(reading: string, source: { text: string; attribution: string }) {
-  let value: unknown;
-  try {
-    value = JSON.parse(reading);
-  } catch {
-    return reading.includes(source.text) && source.text.includes(source.attribution);
+function checkScribeSource(readings: Set<string>, source?: { text: string; attribution: string }) {
+  if (!source || !readings.size) {
+    throw new Error("Read the app record first, then provide source.text and source.attribution.");
   }
-  const records: unknown[] = [value];
-  while (records.length) {
-    const item = records.pop();
-    if (!item || typeof item !== "object") {
+  let found = false;
+  for (const reading of readings) {
+    let value: unknown;
+    try {
+      value = JSON.parse(reading);
+    } catch {
+      if (reading.includes(source.attribution)) {
+        found = true;
+        if (source.text.includes(source.attribution) && reading.includes(source.text)) {
+          return;
+        }
+      }
       continue;
     }
-    if (
-      !Array.isArray(item) &&
-      Object.values(item).some(
-        (id: unknown) =>
-          id === source.attribution ||
-          (typeof id === "number" && String(id) === source.attribution),
-      )
-    ) {
-      if (JSON.stringify(item).includes(JSON.stringify(source.text).slice(1, -1))) {
-        return true;
+    const records: unknown[] = [value];
+    while (records.length) {
+      const item = records.pop();
+      if (!item || typeof item !== "object") {
+        continue;
       }
-    }
-    for (const field of Object.values(item)) {
-      if (field && typeof field === "object") {
-        records.push(field);
+      const fields: unknown[] = Object.values(item);
+      if (!Array.isArray(item) && fields.some((id) => id === source.attribution ||
+          (typeof id === "number" && String(id) === source.attribution))) {
+        found = true;
+        if (JSON.stringify(item).includes(JSON.stringify(source.text).slice(1, -1))) {
+          return;
+        }
+      }
+      for (const field of fields) {
+        if (field && typeof field === "object") {
+          records.push(field);
+        }
       }
     }
   }
-  return false;
+  throw new Error(found
+    ? "The item was found but source.text did not match. Copy a shorter exact passage containing the changed fact from one field. For plain text include the item ID or URL in the quote."
+    : "No item matched source.attribution. Read the record and copy only its URL or ID into source.attribution.");
 }
 
 export function createKnowledgeService(
@@ -352,12 +362,7 @@ export function createKnowledgeService(
       save_page: (input, context) => {
         const run = context.source === "tool" && pluginCorrections(context.tool.toolBindings);
         if (run) {
-          const source = input.source;
-          if (!source || ![...run.readings].some((text) => citesReading(text, source))) {
-            throw new Error(
-              "Copy the exact passage and its URL or item ID from the same record. For plain text, include the URL or item ID in the quoted passage.",
-            );
-          }
+          checkScribeSource(run.readings, input.source);
         }
         const flushId = context.source === "tool" ? context.tool.memoryFlush?.flushId : undefined;
         if (input.requestId === undefined && !flushId) {
