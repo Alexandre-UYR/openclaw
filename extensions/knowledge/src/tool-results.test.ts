@@ -158,6 +158,7 @@ it("keeps a connected Scribe from citing a changed passage or writing to another
     binding: "agent:main",
     refs: new Map(),
     pending: new Set(),
+    pages: new Map(),
     readings: new Set([
       JSON.stringify([source, { attribution: "P-108", text: "Due October 22." }]),
     ]),
@@ -179,9 +180,12 @@ it("keeps a rejected Scribe correction from inserting a second active deadline",
   const { tool, write, context, detail, registeredTools } = await registered();
   const pending = new Set<string>();
   const readings = new Set<string>();
-  context.toolBindings = {
-    knowledge_plugin_corrections: { binding: "agent:main", refs: new Map(), pending, readings },
+  const startRun = () => {
+    context.toolBindings = {
+      knowledge_plugin_corrections: { binding: "agent:main", refs: new Map(), pending, readings, pages: new Map() },
+    };
   };
+  startRun();
   const subject = "Alder checkout screen";
   const note = async (title: string, text: string, due: string) => {
     readings.add(JSON.stringify({ url: "https://example.org/notes/107", text }));
@@ -201,6 +205,8 @@ it("keeps a rejected Scribe correction from inserting a second active deadline",
   };
   const original = await note(subject, "Isla Tran will deliver Alder on October 14.", "2027-10-14");
   const { items } = await tool("knowledge_remember", original);
+  readings.clear();
+  startRun();
   const search = () => tool("knowledge_grep", { query: "Alder", kind: "claim" });
   const [hit] = (await search()).hits;
   const update = await note(
@@ -218,6 +224,7 @@ it("keeps a rejected Scribe correction from inserting a second active deadline",
       evidence: [update.attribution],
     },
   };
+  await expect.soft(tool("knowledge_remember", original)).rejects.toThrow(/evidence from this run/);
   const correct = registeredTools().find((entry) => entry.name === "knowledge_correct")!;
   await expect(
     correct.execute("missing-replacement", { correctionRef: hit.correctionRef }),
@@ -247,6 +254,10 @@ it("keeps a rejected Scribe correction from inserting a second active deadline",
   expect((await search()).hits.map((row: { id: string }) => row.id)).toEqual([hit.id]);
   expect(String(fallback)).toContain("knowledge_correct");
   expect(pending.has(hit.id)).toBe(true);
+  await expect(tool("knowledge_correct", {
+    ...change,
+    replacement: { ...change.replacement, evidence: [original.attribution] },
+  })).rejects.toThrow(/evidence from this run/);
   const receipt = await tool("knowledge_correct", change);
   expect([...pending]).toEqual(["typo"]);
   await expect(tool("knowledge_remember", update)).rejects.toThrow(/knowledge_correct/);

@@ -135,6 +135,7 @@ export function scheduledKnowledgeScribeBindings(
         pluginId,
         binding: store.join(":"),
         readings: new Set<string>(),
+        pages: new Map<string, { sha256: string; attribution: string; source?: string }>(),
         refs: new Map<string, string>(),
         pending: new Set<string>(),
       },

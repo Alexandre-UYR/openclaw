@@ -509,6 +509,7 @@ type Handler<I, O> = (input: I, context: FeatureInvocationContext) => O | Promis
 type PluginCorrections = {
   binding: string;
   readings: Set<string>;
+  pages: Map<string, { sha256: string; attribution: string; source?: string }>;
   refs: Map<string, string>;
   pending: Set<string>;
 };
@@ -520,16 +521,28 @@ export function pluginCorrections(
   if (!isRecord(run)) {
     return undefined;
   }
-  const { refs, pending, binding, readings } = run;
+  const { refs, pending, binding, readings, pages } = run;
   if (
     refs instanceof Map &&
     pending instanceof Set &&
     typeof binding === "string" &&
-    readings instanceof Set
+    readings instanceof Set &&
+    pages instanceof Map
   ) {
-    return { refs, pending, binding, readings };
+    return { refs, pending, binding, readings, pages };
   }
   return undefined;
+}
+
+function requireScribeEvidence(run: PluginCorrections, citations: unknown) {
+  const current = new Set([...run.pages.values()].flatMap((page) => page.source ?? []));
+  if (
+    !Array.isArray(citations) ||
+    !citations.length ||
+    !citations.every((item: unknown) => isRecord(item) && typeof item.source === "string" && current.has(item.source))
+  ) {
+    throw new Error("Cite evidence from this run. Use knowledge_record with includeEvidence=true on the page you just saved and copy its source ID.");
+  }
 }
 
 export function trackPluginCorrection(run: PluginCorrections, input: unknown) {
@@ -571,7 +584,18 @@ export function leanToolResults(
   };
   return {
     ...h,
-    record: async (input, context) => leanRecord(await h.record_detail(input, context), input),
+    record: async (input, context) => {
+      const output = await h.record_detail(input, context);
+      const page = context.source === "tool" && pluginCorrections(context.tool.toolBindings)?.pages.get(input.id);
+      if (page) {
+        for (const citation of output.evidence ?? []) {
+          if (citation.verified && citation.sha256 === page.sha256 && citation.attribution === page.attribution && citation.source) {
+            page.source = citation.source;
+          }
+        }
+      }
+      return leanRecord(output, input);
+    },
     connections: async (input, context) => {
       const { endpoints: _endpoints, ...output } = await h.connections_detail(input, context);
       return { ...output, connections: output.connections.filter(isRow) };
@@ -594,10 +618,14 @@ export function leanToolResults(
     evidence_read: project(h.evidence_read, leanEvidenceRead),
     source_check: project(h.source_check, leanSourceCheck),
     remember: project((input: Parameters<typeof h.remember>[0], context) => {
-      if (context.source === "tool" && pluginCorrections(context.tool.toolBindings)?.pending.size) {
+      const run = context.source === "tool" && pluginCorrections(context.tool.toolBindings);
+      if (run && run.pending.size) {
         throw new Error(
           "Finish the pending correction before saving new facts. Retry knowledge_correct with the same replacement and the current claim’s correctionRef or report that the Scribe needs attention.",
         );
+      }
+      if (run) {
+        requireScribeEvidence(run, [input.attribution]);
       }
       return h.remember(input, context);
     }, leanRemember),
@@ -606,7 +634,13 @@ export function leanToolResults(
     annotate: receipt(h.annotate),
     edit_body: receipt(h.edit_body),
     extract_section: receipt(h.extract_section),
-    save_page: receipt(h.save_page),
+    save_page: project(h.save_page, (published, input, context) => {
+      const run = pluginCorrections(context.tool.toolBindings);
+      if (run && published.state === "published" && published.id && input.source) {
+        run.pages.set(published.id, { sha256: digest(input.source.text), attribution: input.source.attribution });
+      }
+      return leanReceipt(published);
+    }),
     create_claim: receipt(h.create_claim),
     create_relationship: receipt(h.create_relationship),
     correct: async (input, context) => {
@@ -614,6 +648,10 @@ export function leanToolResults(
         return h.correct(input, context);
       }
       const run = pluginCorrections(context.tool.toolBindings);
+      if (run) {
+        const replacement: unknown = input.replacement;
+        requireScribeEvidence(run, isRecord(replacement) && replacement.evidence);
+      }
       const full = input.correctionRef && run?.refs.get(input.correctionRef);
       const published = await h.correct(full ? { ...input, correctionRef: full } : input, context);
       if (run && published.state === "published" && published.targetId) {
