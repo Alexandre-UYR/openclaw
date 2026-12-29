@@ -196,7 +196,7 @@ type HistoryPage = Pick<ChatHistoryDeltaResult, "messages" | "pendingInputs" | "
 
 function sanitizeHistoryMessage(
   message: unknown,
-  { maxChars = SESSIONS_HISTORY_TEXT_MAX_CHARS, conversationOnly = false } = {},
+  { maxChars = SESSIONS_HISTORY_TEXT_MAX_CHARS, conversationOnly = false, learning = false } = {},
 ): {
   message: unknown;
   truncated: boolean;
@@ -248,6 +248,13 @@ function sanitizeHistoryMessage(
         continue;
       }
       const record = block as Record<string, unknown>;
+      const reasoningPreview =
+        conversationOnly &&
+        entry.role === "assistant" &&
+        (isThinkingLikeBlock(record) || record.type === "reasoning");
+      if (learning && reasoningPreview) {
+        continue;
+      }
       if (
         conversationOnly &&
         (isChatHistoryToolActivityBlock(block) ||
@@ -260,10 +267,6 @@ function sanitizeHistoryMessage(
       const visibleText = isAssistantTextContentBlockType(record.type);
       const preview = visibleText ? undefined : sanitizeChatHistoryContentBlock(record);
       const content = { ...asOptionalRecord(preview?.block ?? record) };
-      const reasoningPreview =
-        conversationOnly &&
-        entry.role === "assistant" &&
-        (isThinkingLikeBlock(record) || record.type === "reasoning");
       if (preview?.truncated && !reasoningPreview) {
         entry["__openclaw"] = markChatHistoryDisplayTruncated(
           entry["__openclaw"],
@@ -818,7 +821,11 @@ export function createSessionsHistoryTool(opts?: {
             const sanitized =
               activity?.rows ??
               visible.map((message) =>
-                sanitizeHistoryMessage(message, { maxChars, conversationOnly }),
+                sanitizeHistoryMessage(message, {
+                  maxChars,
+                  conversationOnly,
+                  learning: Boolean(opts?.historyAfter),
+                }),
               );
             const pending =
               !view && page.pendingInputs ? boundPendingInputs(page.pendingInputs) : undefined;

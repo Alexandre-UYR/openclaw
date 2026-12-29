@@ -765,3 +765,43 @@ it("rejects repeated Scribe success with an unread planned source", async () => 
   expect(work.failure).toMatch(/^Scribe status: failed/);
   expect(prepared.getBeforeAgentFinalizeRevisionReason()).toBe(work.failure);
 });
+it("bounds early exits per chat across pages and leaves unfinished work unpublished", () => {
+  const key = "agent:main:unfinished";
+  const other = "agent:main:other";
+  const missing = "agent:main:missing";
+  const work = ConversationScribeWork.fromPrompt(
+    "agent:main:scribe",
+    "- Conversations: active only, from any time.\nUse knowledge_plan_conversations.",
+  )!;
+  const observe = (name: string, details: Record<string, unknown>) =>
+    work.observe(name, { details }, false);
+  observe("sessions_list", {
+    sessions: [key, other, missing].map((id) => ({ key: id, updatedAt: 2000 })),
+    hasMore: false,
+  });
+  observe("knowledge_plan_conversations", { pending: [key, other, missing], covered: [] });
+  const page = (sessionKey: string, offset: number) =>
+    observe("sessions_history", {
+      sessionKey,
+      offset,
+      messages: [{ timestamp: 1000 }],
+      hasMore: true,
+      nextOffset: offset + 10,
+    });
+  const failed = "Scribe status: failed — unable to finish";
+  work.observe(
+    "sessions_history",
+    { details: { status: "error", error: `No session found: ${missing}` } },
+    true,
+  );
+  page(key, 0);
+  expect(work.checkReply(failed)).toContain("offset 10");
+  page(key, 10);
+  expect(work.checkReply("Done")).toContain("offset 20");
+  expect(work.checkReply(failed)).toContain(other);
+  observe("sessions_history", { sessionKey: key, offset: 20, messages: [], hasMore: false });
+  expect(() => work.publicationWindow(key, 1000)).toThrow("No complete read");
+  page(other, 0);
+  work.observe("sessions_history", {}, true);
+  expect(work.checkReply(failed)).toBeUndefined();
+});

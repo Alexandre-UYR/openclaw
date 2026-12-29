@@ -56,6 +56,8 @@ export class ConversationScribeWork {
   private visibility?: "self" | "tree";
   private unavailable = 0;
   private readonly deferred = new Set<string>();
+  private readonly pageReminders = new Map<string, number>();
+  private toolFailed = false;
   private lastHint?: string;
   private stalls = 0;
   failure?: string;
@@ -128,6 +130,23 @@ export class ConversationScribeWork {
 
   observe(name: string, result: unknown, error: boolean) {
     const data = asOptionalRecord(asOptionalRecord(result)?.details);
+    if (
+      name === "sessions_history" &&
+      data?.status === "error" &&
+      typeof data.error === "string" &&
+      data.error.startsWith("No session found: ")
+    ) {
+      const window = this.windows.get(data.error.slice("No session found: ".length));
+      if (window && outstanding(window)) {
+        window.state = "missing";
+        return;
+      }
+    }
+    this.toolFailed ||=
+      error ||
+      data?.status === "error" ||
+      data?.status === "forbidden" ||
+      typeof data?.error === "string";
     if (!data) {
       return;
     }
@@ -265,23 +284,12 @@ export class ConversationScribeWork {
         }
       }
     } else if (name === "sessions_history") {
-      if (
-        data.status === "error" &&
-        typeof data.error === "string" &&
-        data.error.startsWith("No session found: ")
-      ) {
-        const window = this.windows.get(data.error.slice("No session found: ".length));
-        if (window && outstanding(window)) {
-          window.state = "missing";
-        }
-        return;
-      }
       const window = typeof data.sessionKey === "string" && this.windows.get(data.sessionKey);
       if (!window || data.view !== undefined) {
         return;
       }
       const reset = data.windowReset === true;
-      if (reset && window.state === "incomplete") {
+      if (reset && window.state === "incomplete" && !window.exhausted) {
         window.state = "pending";
         window.exhausted = false;
       }
@@ -623,7 +631,32 @@ export class ConversationScribeWork {
   checkReply(finalText: string) {
     const { text } = prepareAgentRunTerminalReply({ rawText: finalText });
     const status = scribeStatusLine(text);
-    if (status && /^scribe status\s*:\s*failed\b/i.test(status)) {
+    const failed = /^scribe status\s*:\s*failed\b/i.test(status ?? "");
+
+    let deferred = false;
+    if (!this.toolFailed && this.planned && !this.more) {
+      for (const [key, window] of this.windows) {
+        if (
+          !this.listed.has(key) ||
+          window.released ||
+          window.state !== "pending" ||
+          window.complete ||
+          !window.nextOffset ||
+          !Number.isSafeInteger(window.nextOffset)
+        ) {
+          continue;
+        }
+        const reminders = this.pageReminders.get(key) ?? 0;
+        if (reminders < 2) {
+          this.pageReminders.set(key, reminders + 1);
+          return `Continue sessions_history for ${JSON.stringify(key)} with conversationOnly: true and offset ${window.nextOffset}. Follow nextOffset until the read is complete. Ignore internal activity; never save sensitive data. Do not repeat completed writes.`;
+        }
+        window.state = "incomplete";
+        window.exhausted = true;
+        deferred = true;
+      }
+    }
+    if (failed && !deferred) {
       return undefined;
     }
     return this.check(
@@ -689,6 +722,15 @@ export class ConversationScribeWork {
       (this.batch || !allowIncomplete) && incomplete.find(([, window]) => !window.exhausted);
     if (!hint && retry) {
       hint = `Some planned histories are incomplete. Retry ${JSON.stringify(retry[0])} at offset ${retry[1].nextOffset ?? 0} with conversationOnly: true, limit: 1, maxChars: 64000 before reporting incomplete.`;
+    }
+    if (
+      !hint &&
+      incomplete.length &&
+      !allowIncomplete &&
+      incomplete.every(([, window]) => window.exhausted)
+    ) {
+      hint =
+        "Leave exhausted chats incomplete with checkpoints unchanged. Report Scribe status: needs attention with counts.";
     }
     if (!hint && incomplete.length && !allowIncomplete) {
       hint =
