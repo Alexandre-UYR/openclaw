@@ -111,9 +111,10 @@ it("refuses a scheduled reader that lost read-only status before calling the app
   const callTool = vi.fn();
   const notes = fixtureCatalog("notes", [{ toolName: "read" }]);
   notes.servers.notes!.pluginId = "notebook";
-  const prepare = () => materializeBundleMcpToolsForRun({
-    runtime: fixtureRuntime(() => notes, { callTool }),
-  });
+  const prepare = () =>
+    materializeBundleMcpToolsForRun({
+      runtime: fixtureRuntime(() => notes, { callTool }),
+    });
   const prepared = await pluginScribe.run(
     { pluginId: "notebook", readings: new Set(), pending: new Set() },
     prepare,

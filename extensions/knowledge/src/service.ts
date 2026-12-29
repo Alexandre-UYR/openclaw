@@ -62,12 +62,12 @@ import { assessSource } from "./scribe-assess.js";
 import { previousMemorySources, scribeById, scribeSetup, setupPrompt } from "./scribes-catalog.js";
 import type { StorageOperations } from "./storage-host.js";
 import { canonical, scopeKey } from "./storage-types.js";
-import { pluginCorrections } from "./tool-results.js";
 import { createStoreOperations } from "./store-assignments.js";
 import type { StoreRuntime } from "./store-runtime.js";
 import { parsePolicy } from "./stores-config.js";
 import type { StoreState } from "./stores-contract.js";
 import { Stores } from "./stores.js";
+import { pluginCorrections } from "./tool-results.js";
 
 type Handlers = FeatureHandlers<FullOutputContract>;
 type StorageCall<Op extends keyof StorageOperations> = (
@@ -123,7 +123,14 @@ function citesReading(reading: string, source: { text: string; attribution: stri
     if (!item || typeof item !== "object") {
       continue;
     }
-    if (!Array.isArray(item) && Object.values(item).some((id: unknown) => id === source.attribution || (typeof id === "number" && String(id) === source.attribution))) {
+    if (
+      !Array.isArray(item) &&
+      Object.values(item).some(
+        (id: unknown) =>
+          id === source.attribution ||
+          (typeof id === "number" && String(id) === source.attribution),
+      )
+    ) {
       if (JSON.stringify(item).includes(JSON.stringify(source.text).slice(1, -1))) {
         return true;
       }
@@ -240,7 +247,11 @@ export function createKnowledgeService(
         throw new Error(opened.message);
       }
       const run = context.source === "tool" && pluginCorrections(context.tool.toolBindings);
-      if (run && run.binding !== opened.binding && run.binding !== `${opened.binding}:${opened.runtime.vaultId}`) {
+      if (
+        run &&
+        run.binding !== opened.binding &&
+        run.binding !== `${opened.binding}:${opened.runtime.vaultId}`
+      ) {
         run.pending.add("store");
         throw new Error("The Knowledge store changed. Set up this Scribe again for the new store.");
       }
@@ -343,7 +354,9 @@ export function createKnowledgeService(
         if (run) {
           const source = input.source;
           if (!source || ![...run.readings].some((text) => citesReading(text, source))) {
-            throw new Error("Copy the exact passage and its URL or item ID from the same source result.");
+            throw new Error(
+              "Copy the exact passage and its URL or item ID from the same source result.",
+            );
           }
         }
         const flushId = context.source === "tool" ? context.tool.memoryFlush?.flushId : undefined;

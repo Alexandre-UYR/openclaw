@@ -517,11 +517,12 @@ export async function materializeBundleMcpToolsForRun(params: {
       reservedToolNames,
       createExecute: (tool) => (toolCallId: string, input: unknown, signal?: AbortSignal) =>
         runWithSessionMcpRequestSignal(signal, async () => {
-          if (scribe && (
-            catalog.servers[tool.serverName]?.pluginId !== scribe.pluginId ||
-            tool.codexAnnotations?.readOnlyHint !== true ||
-            tool.codexAnnotations.destructiveHint
-          )) {
+          if (
+            scribe &&
+            (catalog.servers[tool.serverName]?.pluginId !== scribe.pluginId ||
+              tool.codexAnnotations?.readOnlyHint !== true ||
+              tool.codexAnnotations.destructiveHint)
+          ) {
             scribe.pending.add("reader");
             throw new Error("This Scribe can only read from the app approved at setup.");
           }

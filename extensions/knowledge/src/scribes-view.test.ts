@@ -1994,7 +1994,11 @@ it("offers a connected source and schedules only its readers after confirmation"
       { ...base, id: "boards__delete", description: "Delete cards" },
     ],
   });
-  const assess = vi.fn().mockRejectedValueOnce(new Error("timeout")).mockResolvedValueOnce(null).mockResolvedValue("boards__read");
+  const assess = vi
+    .fn()
+    .mockRejectedValueOnce(new Error("timeout"))
+    .mockResolvedValueOnce(null)
+    .mockResolvedValue("boards__read");
   Object.assign(ui.base, { invoke: assess });
   await render();
   await flush();
@@ -2016,7 +2020,9 @@ it("offers a connected source and schedules only its readers after confirmation"
   buttonNamed(page.querySelector(".scribe-offers")!, "Set up…").click();
   buttonNamed(page, "Start daily Scribe").click();
   await vi.waitFor(() => expect(calls.some(([method]) => method === "cron.run")).toBe(true));
-  expect(ui.announce).toHaveBeenCalledWith(expect.stringContaining("Open Automations and select an agent"));
+  expect(ui.announce).toHaveBeenCalledWith(
+    expect.stringContaining("Open Automations and select an agent"),
+  );
   const job = calls.find(([method]) => method === "cron.add")?.[1];
   expect(job).toMatchObject({
     declarationKey: "knowledge:scribe:plugin-boards:agent:main",

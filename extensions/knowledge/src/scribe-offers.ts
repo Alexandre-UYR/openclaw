@@ -32,7 +32,12 @@ const assessments = new WeakMap<Page, Map<string, Assessment>>();
 const sourceId = (id: string, binding: string) => `plugin-${id}:${binding}` as const;
 const tile = () => scribeTile({ icon: "box", tone: "teal" });
 
-async function sources(ui: Page, agentId: string, binding: string, jobs: PluginScribe[]): Promise<Source[]> {
+async function sources(
+  ui: Page,
+  agentId: string,
+  binding: string,
+  jobs: PluginScribe[],
+): Promise<Source[]> {
   const host = ui.s.context.host;
   const { plugins } = await host.request<{ plugins: Plugin[] }>("plugins.list", {});
   const candidates = plugins.filter(
@@ -100,7 +105,13 @@ async function assess(ui: Page, agentId: string, { plugin, readers }: Source) {
   return null;
 }
 
-function setup(ui: Page, agentId: string, store: string, binding: string, { plugin, readers }: Source) {
+function setup(
+  ui: Page,
+  agentId: string,
+  store: string,
+  binding: string,
+  { plugin, readers }: Source,
+) {
   const host = ui.s.context.host;
   const title = t("knowledge.scribes.offer.title", { source: plugin.name });
   const frame = dialogFrame(title, tile());
@@ -174,7 +185,9 @@ function setup(ui: Page, agentId: string, store: string, binding: string, { plug
       try {
         await runScribeNow(host, job);
       } catch (error) {
-        ui.announce(error instanceof ScribeActionError ? error.message : t("knowledge.scribes.offer.delayed"));
+        ui.announce(
+          error instanceof ScribeActionError ? error.message : t("knowledge.scribes.offer.delayed"),
+        );
       }
       await ui.load();
     } catch {

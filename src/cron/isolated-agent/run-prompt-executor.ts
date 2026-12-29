@@ -650,7 +650,9 @@ export function createCronPromptExecutor(
     };
     const pending = toolBindings?.knowledge_plugin_corrections?.pending;
     const runEntry = () =>
-      pluginScribe.run(toolBindings?.knowledge_plugin_corrections, () => runEmbeddedAgentEntry(entryParams));
+      pluginScribe.run(toolBindings?.knowledge_plugin_corrections, () =>
+        runEmbeddedAgentEntry(entryParams),
+      );
     const fallbackResult = await runEntry()
       .catch((error: unknown) => {
         if (

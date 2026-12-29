@@ -154,11 +154,22 @@ it("links separate claims to a page and keeps the original item as evidence", as
 it("keeps a connected Scribe from citing a changed passage or writing to another store", async () => {
   const { context, write } = await registered();
   const source = { text: "Due October 14.", attribution: "P-107" };
-  const run = { binding: "agent:main", refs: new Map(), pending: new Set(), readings: new Set([JSON.stringify([source, { attribution: "P-108", text: "Due October 22." }])]) };
+  const run = {
+    binding: "agent:main",
+    refs: new Map(),
+    pending: new Set(),
+    readings: new Set([
+      JSON.stringify([source, { attribution: "P-108", text: "Due October 22." }]),
+    ]),
+  };
   context.toolBindings = { knowledge_plugin_corrections: run };
-  const save = (text: string) => write("knowledge_save_page", {
-    title: "Alder", type: "project", body: "Schedule", source: { ...source, text },
-  });
+  const save = (text: string) =>
+    write("knowledge_save_page", {
+      title: "Alder",
+      type: "project",
+      body: "Schedule",
+      source: { ...source, text },
+    });
   await expect(save("Due October 22.")).rejects.toThrow(/exact passage/);
   run.binding = "named:team";
   await expect(save(source.text)).rejects.toThrow(/store changed/);
@@ -168,7 +179,9 @@ it("keeps a rejected Scribe correction from inserting a second active deadline",
   const { tool, write, context, detail, registeredTools } = await registered();
   const pending = new Set<string>();
   const readings = new Set<string>();
-  context.toolBindings = { knowledge_plugin_corrections: { binding: "agent:main", refs: new Map(), pending, readings } };
+  context.toolBindings = {
+    knowledge_plugin_corrections: { binding: "agent:main", refs: new Map(), pending, readings },
+  };
   const subject = "Alder checkout screen";
   const note = async (title: string, text: string, due: string) => {
     readings.add(JSON.stringify({ url: "https://example.org/notes/107", text }));
@@ -206,7 +219,9 @@ it("keeps a rejected Scribe correction from inserting a second active deadline",
     },
   };
   const correct = registeredTools().find((entry) => entry.name === "knowledge_correct")!;
-  await expect(correct.execute("missing-replacement", { correctionRef: hit.correctionRef })).rejects.toThrow();
+  await expect(
+    correct.execute("missing-replacement", { correctionRef: hit.correctionRef }),
+  ).rejects.toThrow();
   await expect(tool("knowledge_remember", update)).rejects.toThrow(/knowledge_correct/);
   await expect(
     tool("knowledge_correct", {

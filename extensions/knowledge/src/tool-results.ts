@@ -521,7 +521,12 @@ export function pluginCorrections(
     return undefined;
   }
   const { refs, pending, binding, readings } = run;
-  if (refs instanceof Map && pending instanceof Set && typeof binding === "string" && readings instanceof Set) {
+  if (
+    refs instanceof Map &&
+    pending instanceof Set &&
+    typeof binding === "string" &&
+    readings instanceof Set
+  ) {
     return { refs, pending, binding, readings };
   }
   return undefined;
@@ -610,10 +615,7 @@ export function leanToolResults(
       }
       const run = pluginCorrections(context.tool.toolBindings);
       const full = input.correctionRef && run?.refs.get(input.correctionRef);
-      const published = await h.correct(
-        full ? { ...input, correctionRef: full } : input,
-        context,
-      );
+      const published = await h.correct(full ? { ...input, correctionRef: full } : input, context);
       if (run && published.state === "published" && published.targetId) {
         run.pending.delete(published.targetId);
       }
