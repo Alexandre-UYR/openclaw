@@ -135,8 +135,14 @@ function checkScribeSource(readings: Set<string>, source?: { text: string; attri
         continue;
       }
       const fields: unknown[] = Object.values(item);
-      if (!Array.isArray(item) && fields.some((id) => id === source.attribution ||
-          (typeof id === "number" && String(id) === source.attribution))) {
+      if (
+        !Array.isArray(item) &&
+        fields.some(
+          (id) =>
+            id === source.attribution ||
+            (typeof id === "number" && String(id) === source.attribution),
+        )
+      ) {
         found = true;
         if (JSON.stringify(item).includes(JSON.stringify(source.text).slice(1, -1))) {
           return;
@@ -149,9 +155,11 @@ function checkScribeSource(readings: Set<string>, source?: { text: string; attri
       }
     }
   }
-  throw new Error(found
-    ? "The item was found but source.text did not match. Copy a shorter exact passage containing the changed fact from one field. For plain text include the item ID or URL in the quote."
-    : "No item matched source.attribution. Read the record and copy only its URL or ID into source.attribution.");
+  throw new Error(
+    found
+      ? "The item was found but source.text did not match. Copy a shorter exact passage containing the changed fact from one field. For plain text include the item ID or URL in the quote."
+      : "No item matched source.attribution. Read the record and copy only its URL or ID into source.attribution.",
+  );
 }
 
 export function createKnowledgeService(
