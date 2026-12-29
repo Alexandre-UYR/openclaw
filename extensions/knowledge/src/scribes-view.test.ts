@@ -1986,6 +1986,7 @@ it("offers a connected source and schedules only its readers after confirmation"
     jobs,
     sessions: { Boards: session },
     runRefusal: "ownerless",
+    sourceSession: "agent:main:dashboard:planning",
     runs: [{ runAtMs: 10, status: "ok", summary: "Scribe status: needs attention — No evidence" }],
     sourceTools: [
       ...statusTools,
@@ -1999,8 +2000,12 @@ it("offers a connected source and schedules only its readers after confirmation"
     .mockResolvedValueOnce(null)
     .mockResolvedValue("boards__read");
   Object.assign(ui.base, {
-    invoke: (action: string, ...args: unknown[]) =>
-      action === "scribe_preflight" ? preflight() : assess(action, ...args),
+    invoke: (action: string, ...args: unknown[]) => {
+      if (action === "scribe_destination") {
+        return Promise.resolve("original-vault");
+      }
+      return action === "scribe_preflight" ? preflight() : assess(action, ...args);
+    },
   });
   await render();
   await flush();
@@ -2015,7 +2020,7 @@ it("offers a connected source and schedules only its readers after confirmation"
     }),
     {
       agentId: "main",
-      sessionKey: "agent:main:main",
+      sessionKey: "agent:main:dashboard:planning",
     },
   );
   expect(create).not.toHaveBeenCalled();
@@ -2027,7 +2032,7 @@ it("offers a connected source and schedules only its readers after confirmation"
   );
   const job = calls.find(([method]) => method === "cron.add")?.[1];
   expect(job).toMatchObject({
-    declarationKey: "knowledge:scribe:plugin-boards:original:agent:main",
+    declarationKey: "knowledge:scribe:plugin-boards:original:agent:main:original-vault",
     agentId: "main",
     payload: {
       toolsAllow: [
@@ -2048,8 +2053,10 @@ it("offers a connected source and schedules only its readers after confirmation"
   await flush();
   expect(page.textContent).toContain("Needs attention");
   expect(page.textContent).not.toContain("Learn from Boards?");
+  ui.s.expectedVault = "fresh-vault";
   session.archived = true;
   await render();
+  await vi.waitFor(() => expect(page.textContent).toContain("Learn from Boards?"));
   expect(page.textContent).toContain("Session unavailable");
 });
 
@@ -2067,6 +2074,7 @@ function boardReader(server = "boards", tag = "original") {
 async function openBoardSetup(world: Parameters<typeof fixture>[0]) {
   const view = fixture({ sourceTools: [boardReader()], ...world });
   const { ui, render, page, preflight } = view;
+  ui.s.expectedVault = "boards-vault";
   Object.assign(ui.base, {
     invoke: async (action: string) =>
       action === "scribe_preflight" ? preflight() : "boards__read",
@@ -2095,6 +2103,20 @@ it.each([
   expect(page.textContent).toContain(message);
   expect(create).not.toHaveBeenCalled();
   expect(calls.some(([method]) => method === "cron.add")).toBe(false);
+});
+
+it("retries a lost session creation response with the same request key", async () => {
+  const { start, create, calls } = await openBoardSetup({});
+  create.mockRejectedValueOnce(new Error("Response lost"));
+  start.click();
+  await vi.waitFor(() => expect(start.disabled).toBe(false));
+  start.click();
+  await flush();
+  const keys = calls
+    .filter(([method]) => method === "sessions.create")
+    .map(([, params]) => params?.idempotencyKey);
+  expect(keys).toEqual([expect.any(String), keys[0]]);
+  expect(calls.filter(([method]) => method === "cron.add")).toHaveLength(1);
 });
 
 it.each([false, true])("recovers a lost setup response (job saved: %s)", async (saved) => {

@@ -42,6 +42,7 @@ export function fixture(world: {
   runs?: unknown[];
   missingTools?: string[];
   sourceTools?: Record<string, unknown>[];
+  sourceSession?: string;
   canWrite?: boolean;
   canAdmin?: boolean;
   granola?: { installed: boolean; enabled: boolean; authorized?: boolean };
@@ -70,7 +71,18 @@ export function fixture(world: {
       case "plugins.recipes":
         return { recipes: [] };
       case "tools.effective":
-        return { groups: [{ tools: world.sourceTools }] };
+        return {
+          groups: [
+            {
+              tools:
+                world.sourceSession && params?.sessionKey !== world.sourceSession
+                  ? []
+                  : world.sourceTools,
+            },
+          ],
+        };
+      case "sessions.create":
+        return { key: await create() };
       case "cron.list":
         return { jobs: world.jobs ?? [], hasMore: false, nextOffset: null };
       case "sessions.list": {
@@ -158,7 +170,7 @@ export function fixture(world: {
     recoveryStorage: world.recoveryStorage,
     request,
     connection,
-    sessions: { create, open },
+    sessions: { create, open, selectedKey: world.sourceSession ?? "agent:main:main", rows: [] },
     basePath,
     ui: { showToast: vi.fn() },
   };

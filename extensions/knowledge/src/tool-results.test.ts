@@ -152,10 +152,10 @@ it("links separate claims to a page and keeps the original item as evidence", as
 });
 
 it("keeps a connected Scribe from citing a changed passage or writing to another store", async () => {
-  const { context, write } = await registered();
+  const { context, write, f } = await registered();
   const source = { text: "Due October 14.", attribution: "P-107" };
   const run = {
-    binding: "agent:main",
+    binding: `agent:main:${f.config.vaultId}`,
     refs: new Map(),
     pending: new Set(),
     pages: new Map(),
@@ -174,6 +174,10 @@ it("keeps a connected Scribe from citing a changed passage or writing to another
   await expect(save("Due October 22.")).rejects.toThrow(/exact passage/);
   await expect(save(source.text, "P-109")).rejects.toThrow(/No item matched source.attribution/);
   run.readings.clear();
+  run.readings.add("P-1070 Due October 22.");
+  await expect(save("P-1070 Due October 22.")).rejects.toThrow(
+    /No item matched source.attribution/,
+  );
   run.readings.add("P-107 Due October 14.\nP-108 Due October 22.");
   await expect(save("Due October 22.")).rejects.toThrow(/exact passage/);
   await expect(save("P-107 Due October 14.\nP-108 Due October 22.")).rejects.toThrow(
@@ -185,13 +189,13 @@ it("keeps a connected Scribe from citing a changed passage or writing to another
 });
 
 it("keeps a connected Scribe from overwriting an existing page with cited text", async () => {
-  const { context, write, detail } = await registered();
+  const { context, write, detail, f } = await registered();
   const input = { title: "Alder", type: "project", body: "Original plan" };
   const page = await write("knowledge_save_page", input);
   const source = { attribution: "P-107", text: "Due October 22." };
   context.toolBindings = {
     knowledge_plugin_corrections: {
-      binding: "agent:main",
+      binding: `agent:main:${f.config.vaultId}`,
       refs: new Map(),
       pending: new Set(),
       pages: new Map(),
@@ -212,13 +216,13 @@ it("keeps a connected Scribe from overwriting an existing page with cited text",
 });
 
 it("keeps a rejected Scribe correction from inserting a second active deadline", async () => {
-  const { tool, write, context, detail, registeredTools } = await registered();
+  const { tool, write, context, detail, registeredTools, f } = await registered();
   const pending = new Set<string>();
   const readings = new Set<string>();
   const startRun = () => {
     context.toolBindings = {
       knowledge_plugin_corrections: {
-        binding: "agent:main",
+        binding: `agent:main:${f.config.vaultId}`,
         refs: new Map(),
         pending,
         readings,
@@ -302,8 +306,7 @@ it("keeps a rejected Scribe correction from inserting a second active deadline",
     }),
   ).rejects.toThrow(/evidence from this run/);
   const receipt = await tool("knowledge_correct", change);
-  expect([...pending]).toEqual(["typo"]);
-  await expect(tool("knowledge_remember", update)).rejects.toThrow(/knowledge_correct/);
+  expect(pending.size).toBe(0);
   expect((await detail(hit.id)).lifecycle).toBe("superseded");
   expect((await search()).hits).toMatchObject([{ id: receipt.id }]);
   expect((await detail(receipt.id)).metadata).toMatchObject({
@@ -311,6 +314,13 @@ it("keeps a rejected Scribe correction from inserting a second active deadline",
     entities: [items[0].subjectId],
     evidence: [update.attribution],
   });
+  const review = await note("Review", "Leo will review Alder on October 8.", "2027-10-08");
+  await tool("knowledge_remember", review);
+  expect((await search()).hits).toHaveLength(2);
+  await expect(tool("knowledge_correct", { ...change, correctionRef: "typo" })).rejects.toThrow(
+    /correctionRef/,
+  );
+  await expect(tool("knowledge_remember", update)).rejects.toThrow(/knowledge_correct/);
 });
 
 it("exposes Scribe tools directly without changing ordinary tool placement", async () => {

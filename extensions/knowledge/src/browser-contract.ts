@@ -50,6 +50,7 @@ export const browserContract = {
     ontology: { kind: "query" },
     diagnostics: { kind: "query" },
     scribe_assess: { kind: "action" },
+    scribe_destination: { kind: "action" },
     scribe_preflight: { kind: "query" },
     maintenance_status: { kind: "query" },
     stores_snapshot: { kind: "query" },

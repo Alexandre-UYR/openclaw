@@ -1,6 +1,7 @@
+import { isIncognitoSessionKey } from "openclaw/plugin-sdk/session-key-runtime";
 import { t } from "./i18n/index.js";
 import type { Page } from "./page-context.js";
-import { button, el } from "./page-dom.js";
+import { button, el, newRequestId } from "./page-dom.js";
 import { dialogFrame, scribeTile, show } from "./scribe-dialog.js";
 import {
   checkScribeTools,
@@ -31,7 +32,13 @@ type Tool = {
   deniedBySession?: boolean;
   tags?: string[];
 };
-type Source = { plugin: Plugin; readers: Tool[]; id: `plugin-${string}` };
+type Source = {
+  sessionKey: string;
+  plugin: Plugin;
+  readers: Tool[];
+  id: `plugin-${string}`;
+  binding: string;
+};
 type Assessment = { answer: Promise<string | null>; dismissed: boolean };
 const assessments = new WeakMap<Page, Map<string, Assessment>>();
 const readerTag = "mcp:read-only:";
@@ -57,16 +64,33 @@ async function sources(
   if (!candidates.length) {
     return [];
   }
-  const [supplied, inventory] = await Promise.all([
+  const inventory = async (sessionKey: string) => {
+    const result = await host.request<{ groups: { tools: Tool[] }[] }>("tools.effective", {
+      agentId,
+      sessionKey,
+    });
+    return result.groups.flatMap((group) => group.tools);
+  };
+  let sessionKey = `agent:${agentId}:main`;
+  const [supplied, mainTools] = await Promise.all([
     host.request<{ recipes: { pluginId: string }[] }>("plugins.recipes", {
       kind: "knowledge.scribe",
     }),
-    host.request<{ groups: { tools: Tool[] }[] }>("tools.effective", {
-      agentId,
-      sessionKey: `agent:${agentId}:main`,
-    }),
+    inventory(sessionKey).catch(() => []),
   ]);
-  const tools = inventory.groups.flatMap((group) => group.tools);
+  let tools = mainTools;
+  if (!tools.some((tool) => tool.source === "mcp")) {
+    const dashboard = (key: string) =>
+      key.startsWith(`agent:${agentId}:dashboard:`) && !isIncognitoSessionKey(key);
+    const selected = host.sessions.selectedKey;
+    const chat = dashboard(selected)
+      ? selected
+      : host.sessions.rows.find((row) => !row.archived && dashboard(row.key))?.key;
+    if (chat) {
+      sessionKey = chat;
+      tools = await inventory(chat);
+    }
+  }
   return candidates.flatMap((plugin) => {
     if (supplied.recipes.some((recipe) => recipe.pluginId === plugin.id)) {
       return [];
@@ -83,20 +107,15 @@ async function sources(
     );
     const connections = [...new Set(readers.map(connection))].toSorted().join(",");
     const id = `plugin-${plugin.id}:${connections}:${binding}` as const;
-    const key = scribeDeclarationKey(id);
-    const existing = jobs.some(
-      ({ job }) =>
-        job.declarationKey === key || job.declarationKey === `${key}:${ui.s.expectedVault}`,
-    );
-    if (!connections || existing) {
+    const key = scribeDeclarationKey(`${id}:${ui.s.expectedVault}`);
+    if (!connections || jobs.some(({ job }) => job.declarationKey === key)) {
       return [];
     }
-    const destination = ui.s.expectedVault ? (`${id}:${ui.s.expectedVault}` as const) : id;
-    return [{ plugin, readers, id: destination }];
+    return [{ plugin, readers, id, binding, sessionKey }];
   });
 }
 
-async function assess(ui: Page, agentId: string, { plugin, readers }: Source) {
+async function assess(ui: Page, agentId: string, { plugin, readers, sessionKey }: Source) {
   const batchSize = 32;
   for (let offset = 0; offset < readers.length; offset += batchSize) {
     const tools = readers.slice(offset, offset + batchSize).map((tool) => ({
@@ -110,7 +129,7 @@ async function assess(ui: Page, agentId: string, { plugin, readers }: Source) {
         description: plugin.description?.slice(0, 320) ?? "",
         tools,
       },
-      { agentId, sessionKey: `agent:${agentId}:main` },
+      { agentId, sessionKey },
     );
     if (tools.some((tool) => tool.id === reader)) {
       return reader;
@@ -119,11 +138,12 @@ async function assess(ui: Page, agentId: string, { plugin, readers }: Source) {
   return null;
 }
 
-function setup(ui: Page, agentId: string, store: string, { plugin, readers, id }: Source) {
+function setup(ui: Page, agentId: string, store: string, { plugin, readers, id, binding }: Source) {
   const host = ui.s.context.host;
   const title = t("knowledge.scribes.offer.title", { source: plugin.name });
   const frame = dialogFrame(title, tile());
-  const target = { scribe: { title, id }, jobs: [] };
+  const target = { scribe: { title, id }, jobs: [], idempotencyKey: newRequestId() };
+  let vault = ui.s.expectedVault;
   const details = el("details");
   details.append(
     el("summary", t("knowledge.scribes.offer.tools")),
@@ -143,11 +163,19 @@ function setup(ui: Page, agentId: string, store: string, { plugin, readers, id }
     start.disabled = true;
     start.textContent = t("knowledge.scribes.offer.starting");
     try {
-      const key = scribeDeclarationKey(id);
+      await checkScribeTools(ui.base, agentId, "connected");
+      if (!vault) {
+        vault = await ui.base.invoke("scribe_destination", { agent: agentId, binding });
+        if (ui.viewedAgent() !== agentId) {
+          return;
+        }
+        ui.s.expectedVault = vault;
+      }
+      target.scribe.id = `${id}:${vault}`;
+      const key = scribeDeclarationKey(target.scribe.id);
       if (key.length > 200) {
         throw new ScribeActionError(t("knowledge.scribes.offer.tooLong", { source: plugin.name }));
       }
-      await checkScribeTools(ui.base, agentId, "connected");
       const { jobs, complete } = await findJobs(host, agentId);
       if (!complete) {
         throw new Error("Incomplete schedule list");

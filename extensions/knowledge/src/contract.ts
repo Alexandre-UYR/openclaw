@@ -680,6 +680,12 @@ export const contract = defineFeatureContract({
       ),
       output: Type.Union([Type.Null(), text(160)]),
     },
+    scribe_destination: {
+      kind: "action",
+      description: "Open the confirmed store for a connected Scribe and return its vault ID.",
+      input: Type.Object({ agent: text(64), binding: text(120) }, { additionalProperties: false }),
+      output: text(96),
+    },
     scribe_preflight: {
       kind: "query",
       description:

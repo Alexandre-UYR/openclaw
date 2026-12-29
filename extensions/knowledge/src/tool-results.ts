@@ -5,7 +5,7 @@ import type { ChronicleOutput, LastSeenOutput } from "./chronicle-contract.js";
 import type { contract, FullOutputContract } from "./contract.js";
 import type { EvidenceReadOutput } from "./evidence-read-contract.js";
 import type { ReconcileEvidenceOutput } from "./evidence-reconciliation-contract.js";
-import { hashPrefix } from "./hash-fence.js";
+import { HASH_PREFIX_CHARS, hashPrefix } from "./hash-fence.js";
 import type { SourceCheckOutput, VerifyOutput } from "./ingestion-contract.js";
 import type { OntologyOutput, RecordOutput } from "./inspection-contract.js";
 import { COMPACT_SNIPPET_CHARS, COMPACT_SNIPPET_LEAD_IN } from "./limits.js";
@@ -554,7 +554,16 @@ export function trackPluginCorrection(run: PluginCorrections, input: unknown) {
   const args = isRecord(input) ? input : {};
   const reference = typeof args.correctionRef === "string" ? args.correctionRef : args.id;
   const refValue = typeof reference === "string" ? reference : "";
-  const target = (run.refs.get(refValue) ?? refValue).split(":")[0];
+  const onlyCandidate =
+    typeof args.correctionRef === "string" &&
+    args.id === undefined &&
+    refValue.length > 0 &&
+    refValue.length <= HASH_PREFIX_CHARS &&
+    !refValue.includes(":") &&
+    run.refs.size === 1
+      ? run.refs.values().next().value
+      : undefined;
+  const target = (run.refs.get(refValue) ?? onlyCandidate ?? refValue).split(":")[0];
   run.pending.add(target || "unknown");
 }
 

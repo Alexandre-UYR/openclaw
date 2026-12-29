@@ -9,7 +9,14 @@ import type { OpenClawPluginApi } from "openclaw/plugin-sdk/plugin-entry";
 import { getResourceProfile } from "openclaw/plugin-sdk/resource-profile";
 import { truncateUtf16Safe } from "openclaw/plugin-sdk/text-utility-runtime";
 import { Check } from "typebox/value";
-import { attachmentWorkspace, featurePrincipal, toolGrant, type VaultAccess } from "./access.js";
+import {
+  assertCallerCurrent,
+  attachmentWorkspace,
+  canChangeAssignments,
+  featurePrincipal,
+  toolGrant,
+  type VaultAccess,
+} from "./access.js";
 import { chronicle, chronicleDay, chronicleSince, chronicleLastSeen } from "./chronicle.js";
 import { contract, type FullOutputContract } from "./contract.js";
 import { knowledgeLearnContribution } from "./learn-guidance.js";
@@ -90,6 +97,7 @@ type StoreHandlers = Omit<
   | "agent_query"
   | "agent_action"
   | "maintenance_status"
+  | "scribe_destination"
   | "scribe_assess"
   | "scribe_preflight"
 >;
@@ -126,13 +134,12 @@ function checkScribeSource(readings: Set<string>, source?: { text: string; attri
     try {
       value = JSON.parse(reading);
     } catch {
-      if (reading.includes(source.attribution)) {
+      for (const line of reading.split(/[\r\n]/u)) {
+        if (!line.split(/\s+/u).includes(source.attribution)) {
+          continue;
+        }
         found = true;
-        if (
-          !/[\r\n]/u.test(source.text) &&
-          source.text.includes(source.attribution) &&
-          reading.includes(source.text)
-        ) {
+        if (line.includes(source.text)) {
           return;
         }
       }
@@ -1192,6 +1199,33 @@ export function createKnowledgeService(
       }
       client.assertCurrent?.();
       return assessSource(api.runtime.llm, agentId, source);
+    },
+    scribe_destination: async ({ agent, binding }, context) => {
+      if (
+        !policy.writesEnabled ||
+        !canChangeAssignments(context) ||
+        !stores.agents().includes(agent)
+      ) {
+        throw operatorOnly();
+      }
+      const principal = featurePrincipal(
+        context,
+        policy.operatorRead,
+        true,
+        agent,
+        stores.grantFor,
+      );
+      const opened = await stores.open(
+        () => {
+          assertCallerCurrent(context);
+          return principal();
+        },
+        { provision: true, expectedBinding: binding },
+      );
+      if (opened.kind !== "ready") {
+        throw new Error(opened.message);
+      }
+      return opened.runtime.vaultId;
     },
     scribe_preflight: async (input, context) => {
       if (context.source !== "session-action") {

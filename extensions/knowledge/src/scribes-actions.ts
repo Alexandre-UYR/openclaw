@@ -31,6 +31,7 @@ export class ScribeActionError extends Error {}
 
 type ScribeDeclarationTarget = Pick<ScribeSnapshot, "session" | "jobs"> & {
   scribe: { title: string; id: Parameters<typeof scribeDeclarationKey>[0] };
+  idempotencyKey?: string;
 };
 
 async function conversation(host: ScribeHost, snapshot: ScribeDeclarationTarget, agentId: string) {
@@ -46,11 +47,19 @@ async function conversation(host: ScribeHost, snapshot: ScribeDeclarationTarget,
     }
     return existing.key;
   }
-  const key = await host.sessions.create({
+  const params = {
     agentId,
     displayName: scribeLabel(snapshot.scribe),
-    surface: "plugin-dock",
-  });
+    surface: "plugin-dock" as const,
+  };
+  const key = snapshot.idempotencyKey
+    ? (
+        await host.request<{ key: string }>("sessions.create", {
+          ...params,
+          idempotencyKey: snapshot.idempotencyKey,
+        })
+      ).key
+    : await host.sessions.create(params);
   if (!key) {
     throw new ScribeActionError(t("knowledge.scribes.sessionNotCreated"));
   }
