@@ -130,7 +130,10 @@ export class ConversationScribeWork {
     }
   }
 
-  observe(name: string, result: unknown, error: boolean, failedSessionKey?: string) {
+  observe(name: string, result: unknown, error: boolean, failedSessionKey?: string | null) {
+    if (failedSessionKey === null) {
+      return;
+    }
     const data = asOptionalRecord(asOptionalRecord(result)?.details);
     const nested = name === "dispatch_action" ? asOptionalRecord(data?.tool)?.name : undefined;
     const tool = failedSessionKey ? "sessions_history" : typeof nested === "string" ? nested : name;
@@ -162,11 +165,17 @@ export class ConversationScribeWork {
     ) {
       const readWindow =
         tool === "sessions_history" && typeof failureSource === "string"
-          ? this.windows.get(failureSource)
+          ? this.windows.get(failureSource.trim())
           : undefined;
       if (readWindow && outstanding(readWindow)) {
         readWindow.readFailed = true;
-      } else {
+      } else if (
+        !readWindow &&
+        (tool === "knowledge_finish_conversation" ||
+          tool === "sessions_history" ||
+          tool === "knowledge_plan_conversations" ||
+          tool === "sessions_list")
+      ) {
         this.failedTools.add(tool);
       }
       return;
@@ -680,7 +689,13 @@ export class ConversationScribeWork {
         ) {
           continue;
         }
-        if (this.failedTools.size || [...this.windows.values()].some((item) => item.readFailed)) {
+        if (
+          this.failedTools.size ||
+          [...this.windows].some(
+            ([id, item]) =>
+              this.listed.has(id) && !item.released && outstanding(item) && item.readFailed,
+          )
+        ) {
           if (failed) {
             return undefined;
           }

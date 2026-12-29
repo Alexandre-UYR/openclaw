@@ -824,7 +824,7 @@ it("bounds early exits per chat across pages and leaves unfinished work unpublis
   });
   expect(() => work.publicationWindow(key, 1000)).toThrow("No complete read");
   page(other, 0);
-  work.observe("dispatch_action", { details: { status: "error" } }, true, other);
+  work.observe("dispatch_action", { details: { status: "error" } }, true, ` ${other} `);
   page(key, 0);
   page(other, 15);
   observe("sessions_history", { sessionKey: other, view: "files", offset: 10 });

@@ -11,7 +11,7 @@ import {
 } from "../../../packages/gateway-protocol/src/schema/logs-chat.js";
 import { findMarkdownCodeSpans } from "../../../packages/markdown-core/src/markdown-code-regions.js";
 import {
-  reduceReasoningText,
+  isInsideCode,
   scanReasoningTags,
 } from "../../../packages/markdown-core/src/reasoning-tag-syntax.js";
 import type { ChatHistoryResponsePage } from "../../config/sessions/session-history-types.js";
@@ -200,19 +200,45 @@ type HistoryPage = Pick<ChatHistoryDeltaResult, "messages" | "pendingInputs" | "
   > & { offset?: number; windowReset?: boolean };
 
 function learningText(parts: string[]) {
-  const state = { depth: 0, visibleEver: false };
-  let carry = "";
-  return parts.flatMap((part, index) => {
-    const final = index === parts.length - 1;
-    const input = carry + part;
-    const boundary = scanReasoningTags(input, final).pendingStart ?? input.length;
-    carry = input.slice(boundary);
-    const text = input.slice(0, boundary);
-    return reduceReasoningText(text, findMarkdownCodeSpans(text), state, {
-      mode: "hide",
-      scope: "all",
-      final,
-    }).flatMap((delta) => (delta.kind === "text" ? [delta.text] : []));
+  const source = parts.join("");
+  const { tags } = scanReasoningTags(source);
+  if (!tags.length) {
+    return parts;
+  }
+  const code = findMarkdownCodeSpans(source);
+  const visible: Array<[number, number]> = [];
+  let depth = 0;
+  let cursor = 0;
+  for (const tag of tags) {
+    if (isInsideCode(tag.index, code)) {
+      continue;
+    }
+    if (!depth) {
+      visible.push([cursor, tag.index]);
+    }
+    if (!tag.isSelfClosing) {
+      depth = tag.isClose ? Math.max(0, depth - 1) : depth + 1;
+    }
+    cursor = tag.index + tag.text.length;
+  }
+  if (!depth) {
+    visible.push([cursor, source.length]);
+  }
+  let offset = 0;
+  let index = 0;
+  return parts.map((part) => {
+    const end = offset + part.length;
+    let text = "";
+    while (index < visible.length && visible[index]![0] < end) {
+      const [a, b] = visible[index]!;
+      text += source.slice(Math.max(offset, a), Math.min(end, b));
+      if (b > end) {
+        break;
+      }
+      index++;
+    }
+    offset = end;
+    return text;
   });
 }
 
@@ -265,22 +291,26 @@ function sanitizeHistoryMessage(
   }
 
   const assistant = learning && entry.role === "assistant";
+  if (assistant) {
+    delete entry.openclawStreamFallback;
+  }
   const display = (text: string) => sanitizeText(assistant ? learningText([text]).join("") : text);
   if (typeof entry.content === "string") {
     entry.content = display(entry.content);
   } else if (Array.isArray(entry.content)) {
-    let rawBlocks: unknown[] = entry.content;
-    if (assistant) {
-      const parts = rawBlocks.flatMap((block) => {
-        const part = asOptionalRecord(block);
-        return isAssistantTextContentBlockType(part?.type) && typeof part?.text === "string"
-          ? [part.text]
-          : [];
-      });
-      rawBlocks = learningText(parts).map((text) => ({ type: "text", text }));
-    }
+    const rawBlocks: unknown[] = entry.content;
+    const filtered = assistant
+      ? learningText(
+          rawBlocks.map((block) => {
+            const part = asOptionalRecord(block);
+            return isAssistantTextContentBlockType(part?.type) && typeof part?.text === "string"
+              ? part.text
+              : "";
+          }),
+        )
+      : undefined;
     const blocks: unknown[] = [];
-    for (const block of rawBlocks) {
+    for (const [index, block] of rawBlocks.entries()) {
       if (!block || typeof block !== "object") {
         blocks.push(block);
         continue;
@@ -290,6 +320,9 @@ function sanitizeHistoryMessage(
         conversationOnly &&
         entry.role === "assistant" &&
         (isThinkingLikeBlock(record) || record.type === "reasoning");
+      if (learning && reasoningPreview) {
+        continue;
+      }
       if (
         conversationOnly &&
         (isChatHistoryToolActivityBlock(block) ||
@@ -302,6 +335,12 @@ function sanitizeHistoryMessage(
       const visibleText = isAssistantTextContentBlockType(record.type);
       const preview = visibleText ? undefined : sanitizeChatHistoryContentBlock(record);
       const content = { ...asOptionalRecord(preview?.block ?? record) };
+      if (filtered && visibleText && typeof record.text === "string") {
+        if (!filtered[index]) {
+          continue;
+        }
+        content.text = filtered[index];
+      }
       if (preview?.truncated && !reasoningPreview) {
         entry["__openclaw"] = markChatHistoryDisplayTruncated(
           entry["__openclaw"],
@@ -620,8 +659,9 @@ export function createSessionsHistoryTool(opts?: {
       }
       const paginationOffset =
         messageId || cursor ? undefined : (offset ?? (opts?.sessionReadAgentOnly ? 0 : undefined));
-      const conversationOnly = params.conversationOnly === true;
       const view = params.view;
+      const learning = opts?.conversationScribe === true && view === undefined;
+      const conversationOnly = learning || params.conversationOnly === true;
       if (view !== undefined && view !== "exec" && view !== "files") {
         throw new ToolInputError('view must be "exec" or "files" when specified');
       }
@@ -860,7 +900,7 @@ export function createSessionsHistoryTool(opts?: {
                 sanitizeHistoryMessage(message, {
                   maxChars,
                   conversationOnly,
-                  learning: opts?.conversationScribe,
+                  learning,
                 }),
               );
             const pending =

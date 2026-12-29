@@ -159,7 +159,9 @@ export async function prepareToolExecutionEnd(
         (call.id === "sessions_history" || call.id === "openclaw:core:sessions_history")
       ) {
         const args = asOptionalObjectRecord(call.input);
-        if (typeof args?.sessionKey === "string") {
+        if (args?.view !== undefined) {
+          failedHistoryReads.set(event, null);
+        } else if (typeof args?.sessionKey === "string") {
           failedHistoryReads.set(event, args.sessionKey);
         }
       }
