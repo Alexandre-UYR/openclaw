@@ -2,7 +2,7 @@ import { t } from "./i18n/index.js";
 import type { Page } from "./page-context.js";
 import { button, el } from "./page-dom.js";
 import { dialogFrame, scribeTile, show } from "./scribe-dialog.js";
-import { declareScribe, runScribeNow } from "./scribes-actions.js";
+import { declareScribe, runScribeNow, ScribeActionError } from "./scribes-actions.js";
 import { SCRIBES, scribeDeclarationKey } from "./scribes-catalog.js";
 import type { PluginScribe } from "./scribes-state.js";
 import { storeLabel, storeOf } from "./store-entries.js";
@@ -29,10 +29,10 @@ type Tool = {
 type Source = { plugin: Plugin; readers: Tool[] };
 type Assessment = { answer: Promise<string | null>; dismissed: boolean };
 const assessments = new WeakMap<Page, Map<string, Assessment>>();
-const sourceId = (id: string) => `plugin-${id}` as const;
+const sourceId = (id: string, binding: string) => `plugin-${id}:${binding}` as const;
 const tile = () => scribeTile({ icon: "box", tone: "teal" });
 
-async function sources(ui: Page, agentId: string, jobs: PluginScribe[]): Promise<Source[]> {
+async function sources(ui: Page, agentId: string, binding: string, jobs: PluginScribe[]): Promise<Source[]> {
   const host = ui.s.context.host;
   const { plugins } = await host.request<{ plugins: Plugin[] }>("plugins.list", {});
   const candidates = plugins.filter(
@@ -41,7 +41,10 @@ async function sources(ui: Page, agentId: string, jobs: PluginScribe[]): Promise
       plugin.enabled &&
       plugin.mcpAuth?.some((server) => server.state === "authorized") &&
       !SCRIBES.some((scribe) => scribe.plugin?.id === plugin.id) &&
-      !jobs.some(({ job }) => job.declarationKey === scribeDeclarationKey(sourceId(plugin.id))),
+      !jobs.some(({ job }) => {
+        const key = scribeDeclarationKey(sourceId(plugin.id, binding));
+        return job.declarationKey === key || job.declarationKey === `${key}:${ui.s.expectedVault}`;
+      }),
   );
   if (!candidates.length) {
     return [];
@@ -97,7 +100,7 @@ async function assess(ui: Page, agentId: string, { plugin, readers }: Source) {
   return null;
 }
 
-function setup(ui: Page, agentId: string, store: string, { plugin, readers }: Source) {
+function setup(ui: Page, agentId: string, store: string, binding: string, { plugin, readers }: Source) {
   const host = ui.s.context.host;
   const title = t("knowledge.scribes.offer.title", { source: plugin.name });
   const frame = dialogFrame(title, tile());
@@ -123,7 +126,7 @@ function setup(ui: Page, agentId: string, store: string, { plugin, readers }: So
       const job = await declareScribe(
         host,
         {
-          scribe: { title, id: sourceId(plugin.id) },
+          scribe: { title, id: sourceId(plugin.id, binding) },
           jobs: [],
         },
         agentId,
@@ -170,8 +173,8 @@ function setup(ui: Page, agentId: string, store: string, { plugin, readers }: So
       frame.close();
       try {
         await runScribeNow(host, job);
-      } catch {
-        ui.announce(t("knowledge.scribes.offer.delayed"));
+      } catch (error) {
+        ui.announce(error instanceof ScribeActionError ? error.message : t("knowledge.scribes.offer.delayed"));
       }
       await ui.load();
     } catch {
@@ -196,9 +199,10 @@ export async function offerPluginScribes(
     return;
   }
   const store = storeLabel(entry, ui.displayName);
+  const destination = ui.s.expectedVault ? `${entry.binding}:${ui.s.expectedVault}` : entry.binding;
   const current = () =>
     ui.live(n) && ui.viewedAgent() === agentId && ui.s.tab === "scribes" && !ui.s.scribe;
-  const options = await sources(ui, agentId, jobs);
+  const options = await sources(ui, agentId, entry.binding, jobs);
   if (!current() || !options.length) {
     return;
   }
@@ -218,7 +222,10 @@ export async function offerPluginScribes(
     const { plugin } = source;
     const key = JSON.stringify([agentId, entry.binding, plugin.id, source.readers]);
     const record = cache.get(key) ?? {
-      answer: assess(ui, agentId, source).catch(() => null),
+      answer: assess(ui, agentId, source).catch(() => {
+        cache.delete(key);
+        return null;
+      }),
       dismissed: false,
     };
     cache.set(key, record);
@@ -248,7 +255,7 @@ export async function offerPluginScribes(
       ),
       button(
         t("knowledge.scribes.offer.setup"),
-        () => setup(ui, agentId, store, source),
+        () => setup(ui, agentId, store, destination, source),
         "knowledge-button knowledge-primary knowledge-small",
       ),
     );

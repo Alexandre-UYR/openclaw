@@ -115,15 +115,26 @@ export function isKnowledgeScribeScope(
   return value === "conversations" || value === "memory" || isMemoryScribeSelection(value);
 }
 
+export const pluginScribe = new AsyncContext<{
+  pluginId: string;
+  readings: Set<string>;
+  pending: Set<string>;
+}>(Symbol.for("openclaw.pluginScribe"));
+
 export function scheduledKnowledgeScribeBindings(
   job?: Pick<CronStoredJob, "declarationKey" | "payload">,
 ) {
   if (job?.payload.kind !== "agentTurn") {
     return undefined;
   }
-  if (job.declarationKey?.startsWith("knowledge:scribe:plugin-")) {
+  const prefix = "knowledge:scribe:plugin-";
+  if (job.declarationKey?.startsWith(prefix)) {
+    const [pluginId = "", ...store] = job.declarationKey.slice(prefix.length).split(":");
     return {
       knowledge_plugin_corrections: {
+        pluginId,
+        binding: store.join(":"),
+        readings: new Set<string>(),
         refs: new Map<string, string>(),
         pending: new Set<string>(),
       },

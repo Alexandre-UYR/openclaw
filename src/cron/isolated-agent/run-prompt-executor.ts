@@ -18,6 +18,7 @@ import type { FastModeAutoProgressState } from "../../agents/fast-mode.js";
 import { runAgentHarnessBeforeMessageWriteHook } from "../../agents/harness/hook-helpers.js";
 import {
   keepsLearning,
+  pluginScribe,
   scheduledKnowledgeScribeBindings,
 } from "../../agents/knowledge-scribe-scope.js";
 import {
@@ -647,7 +648,9 @@ export function createCronPromptExecutor(
         return result;
       },
     };
-    const runEntry = () => runEmbeddedAgentEntry(entryParams);
+    const pending = toolBindings?.knowledge_plugin_corrections?.pending;
+    const runEntry = () =>
+      pluginScribe.run(toolBindings?.knowledge_plugin_corrections, () => runEmbeddedAgentEntry(entryParams));
     const fallbackResult = await runEntry()
       .catch((error: unknown) => {
         if (
@@ -670,12 +673,15 @@ export function createCronPromptExecutor(
       })
       .finally(() => cronRunExecSource.dispose());
     if (
-      toolBindings?.knowledge_plugin_corrections?.pending.size &&
+      pending?.size &&
       !fallbackResult.result.meta.error &&
       fallbackResult.outcome !== "exhausted"
     ) {
-      const message =
-        "The Scribe could not replace a saved fact. Review the original and try again.";
+      const message = pending.has("store")
+        ? "The Knowledge store changed. Set up this Scribe again for the new store."
+        : pending.has("reader")
+          ? "This app’s access changed. Check which records the Scribe can read."
+          : "The Scribe could not replace a saved fact. Review the original and try again.";
       fallbackResult.result.payloads = [{ text: message, isError: true }];
       fallbackResult.result.meta.error = { kind: "incomplete_turn", message, fallbackSafe: false };
     }

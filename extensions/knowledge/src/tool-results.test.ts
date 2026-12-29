@@ -151,12 +151,27 @@ it("links separate claims to a page and keeps the original item as evidence", as
   }
 });
 
+it("keeps a connected Scribe from citing a changed passage or writing to another store", async () => {
+  const { context, write } = await registered();
+  const source = { text: "Due October 14.", attribution: "P-107" };
+  const run = { binding: "agent:main", refs: new Map(), pending: new Set(), readings: new Set([JSON.stringify([source, { attribution: "P-108", text: "Due October 22." }])]) };
+  context.toolBindings = { knowledge_plugin_corrections: run };
+  const save = (text: string) => write("knowledge_save_page", {
+    title: "Alder", type: "project", body: "Schedule", source: { ...source, text },
+  });
+  await expect(save("Due October 22.")).rejects.toThrow(/exact passage/);
+  run.binding = "named:team";
+  await expect(save(source.text)).rejects.toThrow(/store changed/);
+});
+
 it("keeps a rejected Scribe correction from inserting a second active deadline", async () => {
-  const { tool, write, context, detail } = await registered();
+  const { tool, write, context, detail, registeredTools } = await registered();
   const pending = new Set<string>();
-  context.toolBindings = { knowledge_plugin_corrections: { refs: new Map(), pending } };
+  const readings = new Set<string>();
+  context.toolBindings = { knowledge_plugin_corrections: { binding: "agent:main", refs: new Map(), pending, readings } };
   const subject = "Alder checkout screen";
   const note = async (title: string, text: string, due: string) => {
+    readings.add(JSON.stringify({ url: "https://example.org/notes/107", text }));
     const page = await write("knowledge_save_page", {
       title,
       type: "project",
@@ -190,6 +205,9 @@ it("keeps a rejected Scribe correction from inserting a second active deadline",
       evidence: [update.attribution],
     },
   };
+  const correct = registeredTools().find((entry) => entry.name === "knowledge_correct")!;
+  await expect(correct.execute("missing-replacement", { correctionRef: hit.correctionRef })).rejects.toThrow();
+  await expect(tool("knowledge_remember", update)).rejects.toThrow(/knowledge_correct/);
   await expect(
     tool("knowledge_correct", {
       ...change,
@@ -214,15 +232,8 @@ it("keeps a rejected Scribe correction from inserting a second active deadline",
   expect((await search()).hits.map((row: { id: string }) => row.id)).toEqual([hit.id]);
   expect(String(fallback)).toContain("knowledge_correct");
   expect(pending.has(hit.id)).toBe(true);
-  await expect(
-    tool("knowledge_correct", {
-      ...change,
-      correctionRef: "another-typo",
-      replacement: { ...change.replacement, body: "Leo will review Alder on October 22." },
-    }),
-  ).rejects.toThrow(/correctionRef/);
   const receipt = await tool("knowledge_correct", change);
-  expect(pending.size).toBe(1);
+  expect([...pending]).toEqual(["typo"]);
   await expect(tool("knowledge_remember", update)).rejects.toThrow(/knowledge_correct/);
   expect((await detail(hit.id)).lifecycle).toBe("superseded");
   expect((await search()).hits).toMatchObject([{ id: receipt.id }]);

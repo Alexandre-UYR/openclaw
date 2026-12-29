@@ -1986,6 +1986,7 @@ it("offers a connected source and schedules only its readers after confirmation"
   }));
   const { ui, page, calls, render, create } = fixture({
     jobs,
+    runRefusal: "ownerless",
     runs: [{ runAtMs: 10, status: "ok", summary: "Scribe status: needs attention — No evidence" }],
     sourceTools: [
       ...statusTools,
@@ -1993,8 +1994,11 @@ it("offers a connected source and schedules only its readers after confirmation"
       { ...base, id: "boards__delete", description: "Delete cards" },
     ],
   });
-  const assess = vi.fn().mockResolvedValueOnce(null).mockResolvedValue("boards__read");
+  const assess = vi.fn().mockRejectedValueOnce(new Error("timeout")).mockResolvedValueOnce(null).mockResolvedValue("boards__read");
   Object.assign(ui.base, { invoke: assess });
+  await render();
+  await flush();
+  expect(page.textContent).not.toContain("Learn from Boards?");
   await render();
   await vi.waitFor(() => expect(page.textContent).toContain("Learn from Boards?"));
   expect(assess).toHaveBeenCalledWith(
@@ -2012,9 +2016,10 @@ it("offers a connected source and schedules only its readers after confirmation"
   buttonNamed(page.querySelector(".scribe-offers")!, "Set up…").click();
   buttonNamed(page, "Start daily Scribe").click();
   await vi.waitFor(() => expect(calls.some(([method]) => method === "cron.run")).toBe(true));
+  expect(ui.announce).toHaveBeenCalledWith(expect.stringContaining("Open Automations and select an agent"));
   const job = calls.find(([method]) => method === "cron.add")?.[1];
   expect(job).toMatchObject({
-    declarationKey: "knowledge:scribe:plugin-boards",
+    declarationKey: "knowledge:scribe:plugin-boards:agent:main",
     agentId: "main",
     payload: {
       toolsAllow: [

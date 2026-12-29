@@ -62,6 +62,7 @@ import { assessSource } from "./scribe-assess.js";
 import { previousMemorySources, scribeById, scribeSetup, setupPrompt } from "./scribes-catalog.js";
 import type { StorageOperations } from "./storage-host.js";
 import { canonical, scopeKey } from "./storage-types.js";
+import { pluginCorrections } from "./tool-results.js";
 import { createStoreOperations } from "./store-assignments.js";
 import type { StoreRuntime } from "./store-runtime.js";
 import { parsePolicy } from "./stores-config.js";
@@ -108,6 +109,33 @@ const operatorOnly = () =>
   new Error(
     "Selecting an agent's store is an operator inspection; it is not available to agent tools.",
   );
+
+function citesReading(reading: string, source: { text: string; attribution: string }) {
+  let value: unknown;
+  try {
+    value = JSON.parse(reading);
+  } catch {
+    return reading.includes(source.text) && reading.includes(source.attribution);
+  }
+  const records: unknown[] = [value];
+  while (records.length) {
+    const item = records.pop();
+    if (!item || typeof item !== "object") {
+      continue;
+    }
+    if (!Array.isArray(item) && Object.values(item).some((id: unknown) => id === source.attribution || (typeof id === "number" && String(id) === source.attribution))) {
+      if (JSON.stringify(item).includes(JSON.stringify(source.text).slice(1, -1))) {
+        return true;
+      }
+    }
+    for (const field of Object.values(item)) {
+      if (field && typeof field === "object") {
+        records.push(field);
+      }
+    }
+  }
+  return false;
+}
 
 export function createKnowledgeService(
   api: OpenClawPluginApi,
@@ -211,6 +239,11 @@ export function createKnowledgeService(
         }
         throw new Error(opened.message);
       }
+      const run = context.source === "tool" && pluginCorrections(context.tool.toolBindings);
+      if (run && run.binding !== opened.binding && run.binding !== `${opened.binding}:${opened.runtime.vaultId}`) {
+        run.pending.add("store");
+        throw new Error("The Knowledge store changed. Set up this Scribe again for the new store.");
+      }
       const access = {
         ...opened.access,
         signal: context.source === "tool" ? context.signal : undefined,
@@ -306,6 +339,13 @@ export function createKnowledgeService(
       attachment: call("attachment"),
       evidence_read: call("evidenceRead"),
       save_page: (input, context) => {
+        const run = context.source === "tool" && pluginCorrections(context.tool.toolBindings);
+        if (run) {
+          const source = input.source;
+          if (!source || ![...run.readings].some((text) => citesReading(text, source))) {
+            throw new Error("Copy the exact passage and its URL or item ID from the same source result.");
+          }
+        }
         const flushId = context.source === "tool" ? context.tool.memoryFlush?.flushId : undefined;
         if (input.requestId === undefined && !flushId) {
           return Promise.reject(

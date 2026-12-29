@@ -507,6 +507,8 @@ const isRow = (row: Connection): row is Exclude<Connection, { record: unknown }>
 type Handler<I, O> = (input: I, context: FeatureInvocationContext) => O | Promise<O>;
 
 type PluginCorrections = {
+  binding: string;
+  readings: Set<string>;
   refs: Map<string, string>;
   pending: Set<string>;
 };
@@ -518,27 +520,19 @@ export function pluginCorrections(
   if (!isRecord(run)) {
     return undefined;
   }
-  const { refs, pending } = run;
-  if (refs instanceof Map && pending instanceof Set) {
-    return { refs, pending };
+  const { refs, pending, binding, readings } = run;
+  if (refs instanceof Map && pending instanceof Set && typeof binding === "string" && readings instanceof Set) {
+    return { refs, pending, binding, readings };
   }
   return undefined;
 }
 
 export function trackPluginCorrection(run: PluginCorrections, input: unknown) {
   const args = isRecord(input) ? input : {};
-  const suppliedRef = typeof args.correctionRef === "string" ? args.correctionRef : "";
-  const full = run.refs.get(suppliedRef) ?? suppliedRef;
-  const target = full.includes(":") ? full.split(":")[0] : args.id;
-  const replacement = isRecord(args.replacement) ? args.replacement : {};
-  const attempt =
-    "change:" +
-    digest(JSON.stringify([replacement.evidence, replacement.body, replacement.due_at]));
-  const known =
-    typeof target === "string" &&
-    [...run.refs.values()].some((value) => value.startsWith(`${target}:`));
-  run.pending.add(known ? target : attempt);
-  return { full, attempt };
+  const reference = typeof args.correctionRef === "string" ? args.correctionRef : args.id;
+  const refValue = typeof reference === "string" ? reference : "";
+  const target = (run.refs.get(refValue) ?? refValue).split(":")[0];
+  run.pending.add(target || "unknown");
 }
 
 function project<I, O, L>(
@@ -615,14 +609,13 @@ export function leanToolResults(
         return h.correct(input, context);
       }
       const run = pluginCorrections(context.tool.toolBindings);
-      const change = run && trackPluginCorrection(run, input);
+      const full = input.correctionRef && run?.refs.get(input.correctionRef);
       const published = await h.correct(
-        change?.full ? { ...input, correctionRef: change.full } : input,
+        full ? { ...input, correctionRef: full } : input,
         context,
       );
-      if (run && change && published.state === "published" && published.targetId) {
+      if (run && published.state === "published" && published.targetId) {
         run.pending.delete(published.targetId);
-        run.pending.delete(change.attempt);
       }
       return leanReceipt(published, true);
     },

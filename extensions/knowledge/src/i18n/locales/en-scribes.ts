@@ -76,7 +76,7 @@ export default {
       starting: "Starting…",
       tools: "What this Scribe can read",
       failed: "Couldn’t start this Scribe. Check the connection and try again.",
-      delayed: "The Scribe is set up. Its first run will be at 7 AM.",
+      delayed: "The schedule was saved. Check Automations to see whether the first run started.",
       changeFailed: "Couldn’t change the schedule. Try again.",
     },
     footnote: "Ongoing scribes also appear on the Automations page.",

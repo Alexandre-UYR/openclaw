@@ -32,6 +32,7 @@ export function fixture(world: {
     { key: string; sessionId?: string; displayName: string; archived?: boolean; status?: string }
   >;
   jobs?: unknown[];
+  runRefusal?: string;
   signal?: AbortSignal;
   recoveryStorage?: Storage;
   history?: Record<string, unknown[]>;
@@ -113,6 +114,9 @@ export function fixture(world: {
       case "chat.abort":
         return { ok: true, aborted: true, runIds: [params?.runId] };
       case "cron.run":
+        if (world.runRefusal) {
+          return { reason: world.runRefusal };
+        }
         return { ok: true, enqueued: true, runId: "run-1" };
       case "cron.add":
         return { created: true, job: { id: "job-new", enabled: true, ...params, state: {} } };

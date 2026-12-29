@@ -7,6 +7,7 @@ import {
   createAgentQuestionAnswerAuthority,
   withAgentQuestionAnswerAuthority,
 } from "./harness/host-private-capabilities.js";
+import { pluginScribe } from "./knowledge-scribe-scope.js";
 const mocks = vi.hoisted(() => ({
   fetch: vi.fn(),
   release: vi.fn(),
@@ -106,6 +107,25 @@ async function execute(
     await tools.dispose();
   }
 }
+it("refuses a scheduled reader that lost read-only status before calling the app", async () => {
+  const callTool = vi.fn();
+  const notes = fixtureCatalog("notes", [{ toolName: "read" }]);
+  notes.servers.notes!.pluginId = "notebook";
+  const prepare = () => materializeBundleMcpToolsForRun({
+    runtime: fixtureRuntime(() => notes, { callTool }),
+  });
+  const prepared = await pluginScribe.run(
+    { pluginId: "notebook", readings: new Set(), pending: new Set() },
+    prepare,
+  );
+  try {
+    await expect(prepared.tools[0]!.execute("call", {})).rejects.toThrow(/only read/);
+    expect(callTool).not.toHaveBeenCalled();
+  } finally {
+    await prepared.dispose();
+  }
+});
+
 async function standaloneTicket() {
   return createMcpAppStandaloneTicket({
     sessionKey: "agent:main:channel",

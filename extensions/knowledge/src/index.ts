@@ -106,9 +106,15 @@ const entry = definePluginEntry({
             !Array.isArray(registered) &&
             registered.name === contract.operations.correct.tool.name
           ) {
-            // The agent rejects a malformed ID before execute, where the scoped recovery advice would be too late.
+            const run = pluginCorrections(context.toolBindings);
+            if (run) {
+              const execute = registered.execute;
+              registered.execute = (callId, args, ...rest) => {
+                trackPluginCorrection(run, args);
+                return execute(callId, args, ...rest);
+              };
+            }
             registered.prepareArguments = (args) => {
-              const run = pluginCorrections(context.toolBindings);
               if (run) {
                 trackPluginCorrection(run, args);
               }

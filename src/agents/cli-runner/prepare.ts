@@ -1040,7 +1040,6 @@ async function prepareCliRunContextWithinReadFence(
         bindQuestionAnswerAuthority: (assertActive) =>
           bindQuestionAnswerAuthorityForSession(projection.context.sessionKey, assertActive),
         ...scopedMcpTools,
-        pluginScribeCorrections: params.toolBindings?.knowledge_plugin_corrections,
         toolAuth: mcpToolAuth,
         turnAudience: mcpProjection.grantAudience,
       },
