@@ -30,7 +30,8 @@ type Source = { plugin: Plugin; readers: Tool[]; id: `plugin-${string}` };
 type Assessment = { answer: Promise<string | null>; dismissed: boolean };
 const assessments = new WeakMap<Page, Map<string, Assessment>>();
 const readerTag = "mcp:read-only:";
-const connection = (tool: Tool) => tool.tags?.find((tag) => tag.startsWith(readerTag))?.slice(readerTag.length);
+const connection = (tool: Tool) =>
+  tool.tags?.find((tag) => tag.startsWith(readerTag))?.slice(readerTag.length);
 const tile = () => scribeTile({ icon: "box", tone: "teal" });
 
 async function sources(
@@ -75,11 +76,18 @@ async function sources(
           (server) => server.serverName === tool.mcpServer && server.state === "authorized",
         ),
     );
-    const connections = [...new Set(readers.map(connection))].sort().join(",");
+    const connections = [...new Set(readers.map(connection))].toSorted().join(",");
     const id = `plugin-${plugin.id}:${connections}:${binding}` as const;
     const key = scribeDeclarationKey(id);
-    const existing = jobs.some(({ job }) => job.declarationKey === key || job.declarationKey === `${key}:${ui.s.expectedVault}`);
-    return !connections || existing ? [] : [{ plugin, readers, id: ui.s.expectedVault ? `${id}:${ui.s.expectedVault}` as const : id }];
+    const existing = jobs.some(
+      ({ job }) =>
+        job.declarationKey === key || job.declarationKey === `${key}:${ui.s.expectedVault}`,
+    );
+    if (!connections || existing) {
+      return [];
+    }
+    const destination = ui.s.expectedVault ? (`${id}:${ui.s.expectedVault}` as const) : id;
+    return [{ plugin, readers, id: destination }];
   });
 }
 
@@ -106,12 +114,7 @@ async function assess(ui: Page, agentId: string, { plugin, readers }: Source) {
   return null;
 }
 
-function setup(
-  ui: Page,
-  agentId: string,
-  store: string,
-  { plugin, readers, id }: Source,
-) {
+function setup(ui: Page, agentId: string, store: string, { plugin, readers, id }: Source) {
   const host = ui.s.context.host;
   const title = t("knowledge.scribes.offer.title", { source: plugin.name });
   const frame = dialogFrame(title, tile());

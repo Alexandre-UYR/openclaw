@@ -2057,7 +2057,16 @@ it("checks for a saved schedule before retrying a lost setup response", async ()
   const jobs: unknown[] = [];
   const { ui, page, create, render, request } = fixture({
     jobs,
-    sourceTools: [{ source: "mcp", pluginId: "boards", mcpServer: "boards", id: "boards__read", description: "Read cards", tags: ["mcp:read-only:original"] }],
+    sourceTools: [
+      {
+        source: "mcp",
+        pluginId: "boards",
+        mcpServer: "boards",
+        id: "boards__read",
+        description: "Read cards",
+        tags: ["mcp:read-only:original"],
+      },
+    ],
   });
   const send = request.getMockImplementation()!;
   request.mockImplementation(async (method, params) => {

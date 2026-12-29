@@ -124,7 +124,11 @@ export async function resolveMcpOAuthAccessToken(
   const storeKey = params.identity.storeKey;
   const scribe = pluginScribe.getStore();
   const checkConnection = ({ authorizationId }: McpOAuthStore) => {
-    if (scribe?.reading && (!authorizationId || !scribe.connections.includes(mcpConnectionTag(storeKey, authorizationId)))) {
+    if (
+      scribe?.reading &&
+      (!authorizationId ||
+        !scribe.connections.includes(mcpConnectionTag(storeKey, authorizationId)))
+    ) {
       scribe.pending.add("reader");
       throw new Error("The app sign-in changed. Set up this Scribe again.");
     }

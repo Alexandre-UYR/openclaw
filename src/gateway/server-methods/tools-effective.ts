@@ -432,22 +432,34 @@ async function projectMcpCatalog(params: {
   if (params.context.canAdmin && params.pluginIdsByServer?.size) {
     const { readMcpConnectionTag } = await import("../../agents/mcp-oauth.js");
     const metadata = getGatewayPluginMetadataSnapshot();
-    const readers = new Set(filteredMcpTools.flatMap((tool) => {
-      const mcp = getPluginToolMeta(tool)?.mcp;
-      return mcp?.operation === "tool" &&
-        params.pluginIdsByServer?.has(mcp.serverName) &&
-        mcp.codexApproval?.annotations?.readOnlyHint === true &&
-        !mcp.codexApproval.annotations.destructiveHint ? [mcp.serverName] : [];
-    }));
-    await Promise.all([...readers].map(async (serverName) => {
-      const server = resolveOperatorMcpOAuthConnection({ config: params.context.cfg, metadata, serverName });
-      if (server) {
-        const tag = await readMcpConnectionTag(operatorMcpOAuthIdentity(serverName, server.config.url)).catch(() => undefined);
-        if (tag) {
-          connections.set(serverName, tag);
+    const readers = new Set(
+      filteredMcpTools.flatMap((tool) => {
+        const mcp = getPluginToolMeta(tool)?.mcp;
+        return mcp?.operation === "tool" &&
+          params.pluginIdsByServer?.has(mcp.serverName) &&
+          mcp.codexApproval?.annotations?.readOnlyHint === true &&
+          !mcp.codexApproval.annotations.destructiveHint
+          ? [mcp.serverName]
+          : [];
+      }),
+    );
+    await Promise.all(
+      [...readers].map(async (serverName) => {
+        const server = resolveOperatorMcpOAuthConnection({
+          config: params.context.cfg,
+          metadata,
+          serverName,
+        });
+        if (server) {
+          const tag = await readMcpConnectionTag(
+            operatorMcpOAuthIdentity(serverName, server.config.url),
+          ).catch(() => undefined);
+          if (tag) {
+            connections.set(serverName, tag);
+          }
         }
-      }
-    }));
+      }),
+    );
   }
   const acquired = await acquireEffectiveToolInventoryRuntimeModelContext({
     ...params.context,

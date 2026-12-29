@@ -131,7 +131,9 @@ export function scheduledKnowledgeScribeBindings(
   }
   const prefix = "knowledge:scribe:plugin-";
   if (job.declarationKey?.startsWith(prefix)) {
-    const [pluginId = "", connections = "", ...store] = job.declarationKey.slice(prefix.length).split(":");
+    const [pluginId = "", connections = "", ...store] = job.declarationKey
+      .slice(prefix.length)
+      .split(":");
     return {
       knowledge_plugin_corrections: {
         pluginId,

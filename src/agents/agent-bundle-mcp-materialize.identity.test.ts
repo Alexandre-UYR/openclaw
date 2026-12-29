@@ -10,7 +10,11 @@ import {
 } from "./harness/host-private-capabilities.js";
 import { pluginScribe, scheduledKnowledgeScribeBindings } from "./knowledge-scribe-scope.js";
 import { operatorMcpOAuthIdentity } from "./mcp-oauth-identity.js";
-import { clearMcpOAuthServer, readMcpConnectionTag, resolveMcpOAuthAccessToken } from "./mcp-oauth.js";
+import {
+  clearMcpOAuthServer,
+  readMcpConnectionTag,
+  resolveMcpOAuthAccessToken,
+} from "./mcp-oauth.js";
 import { saveMcpOAuthAccessTokenForTest } from "./mcp-oauth.test-support.js";
 const mocks = vi.hoisted(() => ({
   fetch: vi.fn(),
@@ -141,7 +145,9 @@ it("allows refresh but stops a scheduled reader after a replacement sign-in", as
       declarationKey: `knowledge:scribe:plugin-notebook:${connection}:agent:main`,
       payload: { kind: "agentTurn", message: "Read notes" },
     })!.knowledge_plugin_corrections!;
-    const notes = fixtureCatalog("notes", [{ toolName: "read", codexAnnotations: { readOnlyHint: true } }]);
+    const notes = fixtureCatalog("notes", [
+      { toolName: "read", codexAnnotations: { readOnlyHint: true } },
+    ]);
     notes.servers.notes!.pluginId = "notebook";
     const source = fixtureRuntime(() => notes, {
       async callTool() {

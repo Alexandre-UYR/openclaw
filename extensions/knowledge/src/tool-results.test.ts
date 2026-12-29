@@ -176,7 +176,9 @@ it("keeps a connected Scribe from citing a changed passage or writing to another
   run.readings.clear();
   run.readings.add("P-107 Due October 14.\nP-108 Due October 22.");
   await expect(save("Due October 22.")).rejects.toThrow(/exact passage/);
-  await expect(save("P-107 Due October 14.\nP-108 Due October 22.")).rejects.toThrow(/exact passage/);
+  await expect(save("P-107 Due October 14.\nP-108 Due October 22.")).rejects.toThrow(
+    /exact passage/,
+  );
   await expect(save("P-107 Due October 14.")).resolves.toHaveProperty("id");
   run.binding = "named:team";
   await expect(save("P-107 Due October 14.")).rejects.toThrow(/store changed/);
@@ -189,14 +191,23 @@ it("keeps a connected Scribe from overwriting an existing page with cited text",
   const source = { attribution: "P-107", text: "Due October 22." };
   context.toolBindings = {
     knowledge_plugin_corrections: {
-      binding: "agent:main", refs: new Map(), pending: new Set(), pages: new Map(),
+      binding: "agent:main",
+      refs: new Map(),
+      pending: new Set(),
+      pages: new Map(),
       readings: new Set([JSON.stringify(source)]),
     },
   };
-  await expect(write("knowledge_save_page", {
-    ...input, id: page.id, expectedHash: page.hash, expectedRevision: page.revision,
-    body: source.text, source,
-  })).rejects.toThrow(/new evidence page/);
+  await expect(
+    write("knowledge_save_page", {
+      ...input,
+      id: page.id,
+      expectedHash: page.hash,
+      expectedRevision: page.revision,
+      body: source.text,
+      source,
+    }),
+  ).rejects.toThrow(/new evidence page/);
   expect((await detail(page.id)).body).toBe(input.body);
 });
 

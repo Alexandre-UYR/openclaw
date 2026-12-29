@@ -122,7 +122,11 @@ function checkScribeSource(readings: Set<string>, source?: { text: string; attri
     } catch {
       if (reading.includes(source.attribution)) {
         found = true;
-        if (!/[\r\n]/u.test(source.text) && source.text.includes(source.attribution) && reading.includes(source.text)) {
+        if (
+          !/[\r\n]/u.test(source.text) &&
+          source.text.includes(source.attribution) &&
+          reading.includes(source.text)
+        ) {
           return;
         }
       }
