@@ -63,14 +63,16 @@ export function resolveSessionReadInvocationPolicy(options?: {
   toolBindings?: Readonly<Record<string, unknown>>;
 }) {
   const requesterSessionKey = options?.runSessionKey?.trim() || options?.agentSessionKey;
+  const conversationScribe =
+    options?.toolBindings?.knowledge_scribe === "conversations" ||
+    Boolean(
+      requesterSessionKey &&
+      options?.runId?.startsWith(KNOWLEDGE_CONVERSATION_SCRIBE + ":" + requesterSessionKey + ":"),
+    );
   return {
+    conversationScribe,
     sessionReadScopeKey: options?.sessionReadScopeKey,
     sessionReadAgentOnly:
-      options?.scheduledToolTargets?.sessionReadAgentOnly === true ||
-      options?.toolBindings?.knowledge_scribe === "conversations" ||
-      Boolean(
-        requesterSessionKey &&
-        options?.runId?.startsWith(KNOWLEDGE_CONVERSATION_SCRIBE + ":" + requesterSessionKey + ":"),
-      ),
+      options?.scheduledToolTargets?.sessionReadAgentOnly === true || conversationScribe,
   };
 }

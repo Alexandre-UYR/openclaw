@@ -12,7 +12,10 @@ import {
 import { finalizeOpenClawTools } from "../openclaw-tools.finalize.js";
 import type { OpenClawToolsOptions } from "../openclaw-tools.types.js";
 import { createOperationalRunInstanceRef } from "../operational-run-instance.js";
-import { wrapToolWithSessionReadInvocationPolicy } from "../session-read-invocation-policy.js";
+import {
+  wrapToolWithSessionReadInvocationPolicy,
+  resolveSessionReadInvocationPolicy,
+} from "../session-read-invocation-policy.js";
 import { jsonResult } from "./common.js";
 import { withGatewayToolCallerIdentity } from "./gateway-caller-context.js";
 import type { AgentToolGatewayRequestCaller } from "./in-process-gateway.js";
@@ -144,6 +147,10 @@ describe("host-bound session read scope", () => {
       },
     },
   ])("carries the admitted agent-only cap through finalized plugin tools: %j", async (options) => {
+    expect(
+      resolveSessionReadInvocationPolicy({ agentSessionKey: internal, ...options })
+        .conversationScribe,
+    ).toBe(!("scheduledToolTargets" in options));
     const grant = vi.fn(() => ({ expectedSessionId: "selected-transcript" }));
     const unregister = createSessionVisibilityChecker.registerScopedAccessProvider(grant);
     try {

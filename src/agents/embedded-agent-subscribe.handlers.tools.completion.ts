@@ -160,10 +160,7 @@ export async function prepareToolExecutionEnd(
       ) {
         const args = asOptionalObjectRecord(call.input);
         if (typeof args?.sessionKey === "string") {
-          failedHistoryReads.set(event, {
-            sessionKey: args.sessionKey,
-            offset: typeof args.offset === "number" ? args.offset : 0,
-          });
+          failedHistoryReads.set(event, args.sessionKey);
         }
       }
     }

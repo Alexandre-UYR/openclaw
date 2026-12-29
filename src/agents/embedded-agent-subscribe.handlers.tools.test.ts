@@ -1411,7 +1411,7 @@ describe("handleToolExecutionEnd exec approval prompts", () => {
       isError: true,
       result: expect.anything(),
     });
-    expect(failedHistoryReads.get(seen.mock.calls[0]![0])).toEqual(args);
+    expect(failedHistoryReads.get(seen.mock.calls[0]![0])).toBe(args.sessionKey);
   });
 
   it("emits a deterministic unavailable payload when the initiating surface cannot approve", async () => {

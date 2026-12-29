@@ -9,7 +9,11 @@ import {
   type ChatHistoryDeltaResult,
   type ChatPendingInputsPage,
 } from "../../../packages/gateway-protocol/src/schema/logs-chat.js";
-import { stripReasoningTagsFromMarkdown } from "../../../packages/markdown-core/src/reasoning-tags-batch.js";
+import { findMarkdownCodeSpans } from "../../../packages/markdown-core/src/markdown-code-regions.js";
+import {
+  reduceReasoningText,
+  scanReasoningTags,
+} from "../../../packages/markdown-core/src/reasoning-tag-syntax.js";
 import type { ChatHistoryResponsePage } from "../../config/sessions/session-history-types.js";
 import { resolvePersistedSessionStoreOwnerForKey } from "../../config/sessions/session-store-owner.js";
 import type { OpenClawConfig } from "../../config/types.openclaw.js";
@@ -195,6 +199,23 @@ type HistoryPage = Pick<ChatHistoryDeltaResult, "messages" | "pendingInputs" | "
     "nextOffset" | "hasMore" | "totalMessages" | "olderCursor" | "newerCursor"
   > & { offset?: number; windowReset?: boolean };
 
+function learningText(parts: string[]) {
+  const state = { depth: 0, visibleEver: false };
+  let carry = "";
+  return parts.flatMap((part, index) => {
+    const final = index === parts.length - 1;
+    const input = carry + part;
+    const boundary = scanReasoningTags(input, final).pendingStart ?? input.length;
+    carry = input.slice(boundary);
+    const text = input.slice(0, boundary);
+    return reduceReasoningText(text, findMarkdownCodeSpans(text), state, {
+      mode: "hide",
+      scope: "all",
+      final,
+    }).flatMap((delta) => (delta.kind === "text" ? [delta.text] : []));
+  });
+}
+
 function sanitizeHistoryMessage(
   message: unknown,
   { maxChars = SESSIONS_HISTORY_TEXT_MAX_CHARS, conversationOnly = false, learning = false } = {},
@@ -230,15 +251,7 @@ function sanitizeHistoryMessage(
   const visibleTextMaxChars = isToolResultEnvelope(entry)
     ? SESSIONS_HISTORY_TEXT_MAX_CHARS
     : maxChars;
-  const sanitizeText = (value: string, fieldMaxChars = visibleTextMaxChars, counts = true) => {
-    const text =
-      learning && entry.role === "assistant"
-        ? stripReasoningTagsFromMarkdown(value, {
-            mode: "strict",
-            scope: "all",
-            recoverUnclosed: false,
-          })
-        : value;
+  const sanitizeText = (text: string, fieldMaxChars = visibleTextMaxChars, counts = true) => {
     if (text.length <= fieldMaxChars) {
       return text;
     }
@@ -251,20 +264,20 @@ function sanitizeHistoryMessage(
     }
   }
 
+  const assistant = learning && entry.role === "assistant";
+  const display = (text: string) => sanitizeText(assistant ? learningText([text]).join("") : text);
   if (typeof entry.content === "string") {
-    entry.content = sanitizeText(entry.content);
+    entry.content = display(entry.content);
   } else if (Array.isArray(entry.content)) {
     let rawBlocks: unknown[] = entry.content;
-    if (learning && entry.role === "assistant") {
+    if (assistant) {
       const parts = rawBlocks.flatMap((block) => {
         const part = asOptionalRecord(block);
         return isAssistantTextContentBlockType(part?.type) && typeof part?.text === "string"
           ? [part.text]
           : [];
       });
-      rawBlocks = (parts.some((part) => part.includes("<")) ? [parts.join("")] : parts).map(
-        (text) => ({ type: "text", text }),
-      );
+      rawBlocks = learningText(parts).map((text) => ({ type: "text", text }));
     }
     const blocks: unknown[] = [];
     for (const block of rawBlocks) {
@@ -310,7 +323,7 @@ function sanitizeHistoryMessage(
     entry.content = blocks;
   }
   if (typeof entry.text === "string") {
-    entry.text = sanitizeText(entry.text);
+    entry.text = display(entry.text);
   }
   return { message: entry, truncated };
 }

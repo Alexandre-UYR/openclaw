@@ -456,7 +456,7 @@ function* createOpenClawToolsSteps(
     pinnedWidgetAuthoringAdmitted &&
     inlineWidgetClientAvailable &&
     options?.clientCaps?.includes("inline-widgets") !== true;
-  const { sessionReadAgentOnly } = resolveSessionReadInvocationPolicy(options);
+  const { sessionReadAgentOnly, conversationScribe } = resolveSessionReadInvocationPolicy(options);
   const inventoryScan = options?.toolBindings?.knowledge_conversation_scan;
   const compactList = options?.toolBindings?.knowledge_conversation_compact;
   const historyAfter = options?.toolBindings?.knowledge_conversation_history_after;
@@ -706,7 +706,7 @@ function* createOpenClawToolsSteps(
       ...sessionLookupToolOptions,
       modelContextWindowTokens: options?.modelContextWindowTokens,
       getToolResultMaxBytes: options?.getToolResultMaxBytes,
-      conversationScribe: options?.toolBindings?.knowledge_scribe === "conversations",
+      conversationScribe,
       adaptiveRead: sessionReadAgentOnly && options?.toolBindings?.knowledge_adaptive_read === true,
       ...(sessionReadAgentOnly && typeof historyAfter === "function"
         ? {
